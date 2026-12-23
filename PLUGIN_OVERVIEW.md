@@ -2,7 +2,7 @@
 
 Unofficial companion plugin for [ripwire](https://github.com/redhat-et/ripwire): a **Ripwire** sidebar page with two tabs.
 
-- **Board** — self-contained architecture conformance board: layer districts, LOC-sized files, forbidden imports, baselined exceptions from `ripwire --arch`, lint warnings, off-map files, cycles, external imports and pain metrics. Includes an optional **2.5D isometric presentation** on Canvas 2D (no WebGL or library; PNG poster export); **Flat 2D** stays the working default, with a **Flat 2D / 2.5D** toggle and zoom controls in both modes.
+- **Board** — self-contained architecture conformance board: layer districts, LOC-sized files, forbidden imports, baselined exceptions from `ripwire --arch`, lint warnings, off-map files, cycles, external imports and pain metrics. Large repositories open in a viewport-fitting **module overview** (click a layer to focus, click a module to open its files and wires; small scopes stay file-level). Includes an optional **2.5D isometric presentation** on Canvas 2D (no WebGL or library; compact module overview for large repos; PNG poster export); **Flat 2D** stays the working default, with a **Flat 2D / 2.5D** toggle and zoom controls in both modes.
 - **Map** — ripwire's native interactive call-graph map (`ripwire --html`).
 
 Select a local BB project, auto-detect `.ripwire.rules`, `ripwire.rules`, `ripwire.arch.rules` or `.ripwire/arch.rules`, and refresh the active tab. Changing projects shows an animated loading veil and only regenerates the active view. Artifacts are cached per commit, rules file and ripwire binary; Refresh bypasses the cache.

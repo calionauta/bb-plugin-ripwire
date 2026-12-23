@@ -29,7 +29,14 @@ binary and writes one self-contained HTML file:
   metrics (`propagation_cost`, zones, top pain modules).
 - **Interactive board** — layer districts and file buildings, sized by LOC and
   coloured by conformance status; filter by file or wire. Default flat 2D
-  working view with curved wires.
+  working view with curved wires. Large scopes automatically switch to a
+  **module overview** that fits the viewport: layer cards/slabs contain module
+  cards/boxes grouped by the first two path segments (name, file count, LOC,
+  conformance colour). Click a **layer header** to focus that layer, click a
+  **module** to open its files with the normal buildings/tiles and wires, and
+  use the breadcrumb chips to go back; selecting a file from search or a table
+  drills into its module automatically. Small repos and small focused layers
+  keep the file-level view.
 - **2.5D presentation (optional)** — toggle **Flat 2D / 2.5D** for a deterministic
   axonometric view drawn on Canvas 2D (no WebGL, no library): layers are
   slabs, directories are nested module trays, files are tiles extruded by the
@@ -37,11 +44,15 @@ binary and writes one self-contained HTML file:
   slabs are dashed, and wires become curved arcs. It includes an in-canvas
   legend and **Export PNG** poster download. Hit-testing uses inverse
   axonometric projection, so the same Inspect tab, selection, search, layer
-  focus and tables work in both modes. **Flat 2D remains the default** for new
-  sessions; the toggle choice is remembered locally. **Export JSON** works in
-  either mode. Zoom controls (**− / 100% / +**, or keys `-`, `0`, `+`) apply to
-  both modes and keep hit-testing aligned; **Export PNG** always renders the
-  poster at 100% fit regardless of the current zoom.
+  focus and tables work in both modes. Large scopes use a **2.5D module
+  overview** with compact layer slabs and one raised box per module, scaled to
+  fit width and height at 100% instead of becoming a long diagonal strip;
+  click a module to open its file tiles and wires. **Flat 2D remains the
+  default** for new sessions; the toggle choice is remembered locally.
+  **Export JSON** works in either mode. Zoom controls (**− / 100% / +**, or
+  keys `-`, `0`, `+`) apply to both modes and keep hit-testing aligned;
+  **Export PNG** always renders the poster at 100% fit regardless of the
+  current zoom.
 - **Deviations / Inspect / Modules** — forbidden edges, baselined exceptions,
   lint findings, per-file imports/importers/specifiers and the peeled
   `Method, definitions & limits` panel.
@@ -144,9 +155,13 @@ bb ripwire board . --rules ripwire.rules --out docs/board.html
   labelled separately from ripwire's per-directory metrics.
 - Off the map means no declared layer pattern matched.
 - The 2.5D view is a presentation layer over the same resolved model; it uses
-  the current Scope, Height, Color, Wires, search and layer focus filters.
-  Its depth is only layer ⊃ module ⊃ file nesting, and tile height is the
-  selected metric, so it adds no new verdicts or numbers.
+  the current Scope, Height, Color and search filters, plus layer/module
+  drill-down. Its depth is only layer ⊃ module ⊃ file nesting, and tile height
+  is the selected metric, so it adds no new verdicts or numbers.
+- In module overview (large scopes and focused large layers), file-level wires
+  are hidden because files are collapsed into modules; open a module to see
+  its tiles and wires. Module grouping uses the first two directory segments of
+  the file path.
 
 ## Reliability contract and known limits
 

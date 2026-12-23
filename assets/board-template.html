@@ -256,7 +256,8 @@ const STATUS = {
 const STATE = {
   height: 'loc', color: 'conf', wires: 'focus', scope: 'code',
   layerFocus: null, search: '', tab: 'overview', sel: null, hover: null, hist: [],
-  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: '', mode: 'flat', zoom: 1
+  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: '', mode: 'flat', zoom: 1,
+  moduleFocus: null, hoverMod: null
 };
 
 const BY_PATH = new Map();
@@ -317,14 +318,145 @@ function layerVisStats(files) {
   return {loc, err, warn, exc, I: st ? st.I : null};
 }
 
-function buildLayout() {
+const SMALL_BOARD_LIMIT = 120;
+const SMALL_LAYER_LIMIT = 24;
+const MODULE_DEPTH = 2;
+
+function moduleKeyFor(i) {
+  const segs = FILES[i].p.split('/');
+  segs.pop();
+  if (!segs.length) return '.';
+  return segs.slice(0, Math.min(MODULE_DEPTH, segs.length)).join('/');
+}
+function moduleDisplayName(name) {
+  if (name === '.' || name === '') return 'root files';
+  const parts = String(name).split('/');
+  return parts[parts.length - 1] || 'root files';
+}
+function hoverModKey(layer, key) { return layer + '\u0000' + key; }
+
+function moduleStats(layer, key, files) {
+  let loc = 0, warn = 0, err = 0, exc = 0;
+  for (const fi of files) {
+    const f = FILES[fi];
+    loc += f.loc; warn += f.warnCount; err += f.errCount; exc += f.excCount;
+  }
+  const status = err ? 'err' : exc ? 'exc' : warn ? 'warn' : (layer === '(unplaced)' ? 'offmap' : 'ok');
+  return {layer, key, name: key, label: moduleDisplayName(key), files, n: files.length, loc, warn, err, exc, status};
+}
+function layerModules(layer, files) {
+  const map = new Map();
+  for (const fi of files) {
+    const key = moduleKeyFor(fi);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(fi);
+  }
+  const pri = {err: 0, exc: 1, warn: 2, ok: 3, offmap: 4};
+  const mods = [...map.entries()].map(([key, fs]) => moduleStats(layer, key, fs));
+  mods.sort((a, b) => (pri[a.status] ?? 9) - (pri[b.status] ?? 9) || a.key.localeCompare(b.key));
+  return mods;
+}
+function groupFilesByLayer(ids) {
+  const by = new Map();
+  for (const fi of ids) {
+    const name = FILES[fi].layer;
+    if (!by.has(name)) by.set(name, []);
+    by.get(name).push(fi);
+  }
+  const order = [...D.layerOrder];
+  for (const name of by.keys()) if (!order.includes(name)) order.push(name);
+  return order.filter(name => by.has(name)).map(name => ({name, files: by.get(name)}));
+}
+function layoutScopeIdx() {
+  if (STATE.moduleFocus)
+    return scopeIdx.filter(i => FILES[i].layer === STATE.moduleFocus.layer && moduleKeyFor(i) === STATE.moduleFocus.key);
+  if (STATE.layerFocus) return scopeIdx.filter(i => FILES[i].layer === STATE.layerFocus);
+  return scopeIdx;
+}
+function usesModuleOverview() {
+  if (STATE.moduleFocus) return false;
+  if (STATE.layerFocus) {
+    const fs = scopeIdx.filter(i => FILES[i].layer === STATE.layerFocus);
+    return fs.length > SMALL_LAYER_LIMIT && layerModules(STATE.layerFocus, fs).length > 1;
+  }
+  return scopeIdx.length > SMALL_BOARD_LIMIT;
+}
+function moduleForFile(i) { return {layer: FILES[i].layer, key: moduleKeyFor(i)}; }
+function moduleMatchCount(m) {
+  const q = STATE.search.trim().toLowerCase();
+  if (!q) return m.files.length;
+  let n = 0;
+  for (const fi of m.files) if (matchesQuery(fi)) n++;
+  return n;
+}
+function moduleColor(m) {
+  if (m.layer === '(unplaced)') return STATUS.offmap.color;
+  if (STATE.color === 'conf') return STATUS[m.status].color;
+  let sum = 0;
+  for (const fi of m.files) sum += Math.max(0, FILES[fi][STATE.color] || 0);
+  const avg = sum / Math.max(1, m.files.length);
+  return heatColor(Math.sqrt(avg / (maxCache[STATE.color] || 1)));
+}
+function moduleDepthHeight(m) {
+  let top = 4;
+  for (const fi of m.files) top = Math.max(top, heightOf(fi));
+  return top;
+}
+function gridCols(n, W, H, target = 1.6) {
+  let best = 1, bestScore = Infinity;
+  for (let cols = 1; cols <= Math.min(n, 64); cols++) {
+    const rows = Math.ceil(n / cols);
+    const aspect = (W / cols) / Math.max(1, H / rows);
+    const score = Math.abs(Math.log(aspect / target)) + 0.015 * (cols * rows - n) / Math.max(1, n);
+    if (score < bestScore) { bestScore = score; best = cols; }
+  }
+  return best;
+}
+function gridRects(n, x, y, w, h, target = 1.6) {
+  const out = [];
+  if (!n || w <= 0 || h <= 0) return out;
+  const cols = gridCols(n, w, h, target);
+  const rows = Math.ceil(n / cols);
+  const cw = w / cols, ch = h / rows;
+  for (let k = 0; k < n; k++)
+    out.push({x: x + (k % cols) * cw, y: y + Math.floor(k / cols) * ch, w: cw, h: ch});
+  return out;
+}
+function packTreemap(items, x, y, w, h, weightOf) {
+  if (!items.length) return [];
+  if (items.length === 1) return [{...items[0], x, y, w, h}];
+  const total = items.reduce((sum, it) => sum + weightOf(it), 0) || 1;
+  const half = total / 2;
+  let acc = 0, split = 1, bestDelta = Infinity;
+  for (let i = 1; i < items.length; i++) {
+    acc += weightOf(items[i - 1]);
+    const delta = Math.abs(acc - half);
+    if (delta < bestDelta) { bestDelta = delta; split = i; }
+  }
+  const a = items.slice(0, split), b = items.slice(split);
+  const ratio = a.reduce((sum, it) => sum + weightOf(it), 0) / total;
+  const gap = 8;
+  if (w >= h) {
+    const w1 = Math.max(1, w * ratio - gap / 2);
+    const w2 = Math.max(1, w - w1 - gap);
+    return [
+      ...packTreemap(a, x, y, w1, h, weightOf),
+      ...packTreemap(b, x + w1 + gap, y, w2, h, weightOf),
+    ];
+  }
+  const h1 = Math.max(1, h * ratio - gap / 2);
+  const h2 = Math.max(1, h - h1 - gap);
+  return [
+    ...packTreemap(a, x, y, w, h1, weightOf),
+    ...packTreemap(b, x, y + h1 + gap, w, h2, weightOf),
+  ];
+}
+
+function buildFlatFilesLayout() {
   if (!canvas) return;
   const avail = Math.max(300, Math.floor($('boardWrap').clientWidth || 900));
-  const groups = [];
-  for (const name of D.layerOrder) {
-    const fs = scopeIdx.filter(i => FILES[i].layer === name);
-    if (fs.length) groups.push({name, files: fs});
-  }
+  const availH = Math.max(320, Math.floor($('boardWrap').clientHeight || 700));
+  const groups = groupFilesByLayer(layoutScopeIdx());
   const pri = {err: 0, exc: 1, warn: 2, ok: 3, offmap: 4};
   for (const g of groups) {
     g.files.sort((a, b) => {
@@ -359,7 +491,46 @@ function buildLayout() {
   }
   const w = avail;
   const h = Math.max(150, y + rowH + PAD);
-  layout = {w, h, dists, pos};
+  layout = {w, h, dists, pos, vw: avail, vh: availH, modulesMode: false};
+}
+
+function buildFlatModuleOverview() {
+  if (!canvas) return;
+  const avail = Math.max(300, Math.floor($('boardWrap').clientWidth || 900));
+  const availH = Math.max(320, Math.floor($('boardWrap').clientHeight || 700));
+  const groups = groupFilesByLayer(layoutScopeIdx());
+  const layers = groups.map(g => {
+    const mods = layerModules(g.name, g.files);
+    return {
+      name: g.name, files: g.files, modules: mods, ...layerVisStats(g.files),
+      weight: Math.max(2.4, mods.length + 2 + Math.log2(Math.max(1, g.files.length)) * 0.6), offmap: g.name === '(unplaced)'
+    };
+  });
+  const sorted = [...layers].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
+  const packed = packTreemap(sorted, PAD, PAD, avail - PAD * 2, availH - PAD * 2, l => l.weight);
+  const dists = [], mods = [], moduleByFile = new Map();
+  for (const l of packed) {
+    const d = {
+      name: l.name, files: l.files, x: l.x, y: l.y, w: l.w, h: l.h,
+      gridX: l.x + 8, gridY: l.y + 38, cols: 0, rows: 0,
+      ...layerVisStats(l.files), modules: []
+    };
+    dists.push(d);
+    const cells = gridRects(l.modules.length, l.x + 8, l.y + 39, Math.max(20, l.w - 16), Math.max(20, l.h - 47), l.modules.length === 1 ? 2.4 : 1.75);
+    l.modules.forEach((m, k) => {
+      const cell = cells[k];
+      const tile = {...m, d, x: cell.x, y: cell.y, w: cell.w, h: cell.h};
+      d.modules.push(tile);
+      mods.push(tile);
+      for (const fi of m.files) moduleByFile.set(fi, tile);
+    });
+  }
+  layout = {w: avail, h: availH, dists, pos: new Map(), modulesMode: true, mods, moduleByFile, vw: avail, vh: availH};
+}
+
+function buildLayout() {
+  if (usesModuleOverview()) buildFlatModuleOverview();
+  else buildFlatFilesLayout();
 }
 
 function heightOf(i) {
@@ -409,27 +580,10 @@ function neighborSet(i) {
 
 
 // ------------------------------------------------------------ 2.5D isometric layout / render
-function moduleKeyFor(i) {
-  const segs = FILES[i].p.split('/');
-  segs.pop();
-  if (!segs.length) return '.';
-  return segs.slice(0, Math.min(3, segs.length)).join('/');
-}
-function moduleDisplayName(name) {
-  if (name === '.') return 'root files';
-  const parts = name.split('/');
-  return parts.slice(-2).join('/');
-}
-
-function buildIsoLayout() {
+function buildIsoFilesLayout() {
   if (!canvas) return;
-  const avail = Math.max(300, Math.floor($('boardWrap').clientWidth || 900));
+  const groups = groupFilesByLayer(layoutScopeIdx());
   const pri = {err: 0, exc: 1, warn: 2, ok: 3, offmap: 4};
-  const groups = [];
-  for (const name of D.layerOrder) {
-    const fs = scopeIdx.filter(i => FILES[i].layer === name);
-    if (fs.length) groups.push({name, files: fs});
-  }
   const layers = [];
   for (const g of groups) {
     g.files.sort((a, b) => {
@@ -445,13 +599,13 @@ function buildIsoLayout() {
     const modules = [];
     for (const [key, files] of byMod) {
       const n = files.length;
-      const cols = Math.max(1, Math.min(7, Math.ceil(Math.sqrt(n * 1.35))));
+      const cols = Math.max(1, Math.min(16, Math.ceil(Math.sqrt(n * 1.25))));
       const rows = Math.ceil(n / cols);
       const pad = 6, labelD = 16, modGap = 8;
       const innerW = cols * ISO_CELL - ISO_GAP;
       const innerD = rows * ISO_CELL - ISO_GAP;
       modules.push({
-        name: key, files, cols, rows, pad, labelD,
+        name: key, label: moduleDisplayName(key), files, cols, rows, pad, labelD,
         w: Math.max(48, innerW + pad * 2),
         d: innerD + pad * 2 + labelD,
       });
@@ -496,7 +650,39 @@ function buildIsoLayout() {
   }
   const tileByFile = new Map();
   for (const l of layers) for (const m of l.modules) for (const t of m.tiles) tileByFile.set(t.fi, {tile: t, layer: l, module: m});
+  finalizeIso(layers, tileByFile, false);
+}
 
+function buildIsoModuleOverview() {
+  if (!canvas) return;
+  const groups = groupFilesByLayer(layoutScopeIdx());
+  const layers = groups.map(g => {
+    const mods = layerModules(g.name, g.files);
+    return {
+      name: g.name, files: g.files, modules: mods, ...layerVisStats(g.files),
+      weight: Math.max(2.4, mods.length + 2 + Math.log2(Math.max(1, g.files.length)) * 0.6), offmap: g.name === '(unplaced)'
+    };
+  });
+  const WORLD = 1000;
+  const sorted = [...layers].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
+  const packed = packTreemap(sorted, 0, 0, WORLD, WORLD, l => l.weight);
+  for (const l of packed) {
+    l.d = l.h;
+    const mods = l.modules;
+    const pad = 5;
+    const cells = gridRects(mods.length, l.x + pad, l.y + pad, Math.max(20, l.w - pad * 2), Math.max(20, l.d - pad * 2), 1.35);
+    l.modules = mods.map((m, k) => {
+      const c = cells[k];
+      const h = moduleDepthHeight(m);
+      return {...m, layer: l.name, x: c.x + 1.5, y: c.y + 1.5, w: Math.max(4, c.w - 3), d: Math.max(4, c.h - 3), height: h};
+    });
+  }
+  finalizeIso(packed, new Map(), true);
+}
+
+function finalizeIso(layers, tileByFile, modulesMode) {
+  const availW = Math.max(300, Math.floor($('boardWrap').clientWidth || 900));
+  const availH = Math.max(320, Math.floor($('boardWrap').clientHeight || 700));
   let minPx = Infinity, maxPx = -Infinity, minPy = Infinity, maxPy = -Infinity;
   const track = (x, y, z) => {
     const px = (x - y) * ISO_AX, py = (x + y) * ISO_AY - z * ISO_AZ;
@@ -506,27 +692,32 @@ function buildIsoLayout() {
   for (const l of layers) {
     for (const [cx, cy] of [[l.x, l.y], [l.x + l.w, l.y], [l.x + l.w, l.y + l.d], [l.x, l.y + l.d]]) { track(cx, cy, -5); track(cx, cy, 0); }
     for (const m of l.modules) {
-      for (const [cx, cy] of [[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.d], [m.x, m.y + m.d]]) { track(cx, cy, 0); track(cx, cy, 3); }
-      for (const t of m.tiles) {
+      const top = modulesMode ? m.height : 3;
+      for (const [cx, cy] of [[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.d], [m.x, m.y + m.d]]) { track(cx, cy, 0); track(cx, cy, top); }
+      if (!modulesMode) for (const t of m.tiles) {
         for (const [cx, cy] of [[t.x, t.y], [t.x + ISO_TW, t.y], [t.x + ISO_TW, t.y + ISO_TW], [t.x, t.y + ISO_TW]]) { track(cx, cy, t.z0); track(cx, cy, t.z1); }
       }
     }
   }
   if (!Number.isFinite(minPx)) {
-    iso = {w: avail, h: 240, ox: 24, oy: ISO_TOP_BAND + 10, scale: 1, layers: [], tileByFile, topBand: ISO_TOP_BAND};
+    iso = {w: availW, h: Math.min(240, availH), ox: 24, oy: ISO_TOP_BAND + 10, scale: 1, layers: [], tileByFile: tileByFile || new Map(), topBand: ISO_TOP_BAND, modulesMode: !!modulesMode, vw: availW, vh: availH};
     return;
   }
   const spanX = Math.max(1, maxPx - minPx), spanY = Math.max(1, maxPy - minPy);
-  let scale = Math.min(1.15, (avail - 28) / spanX);
-  if (scale < 0.55) scale = 0.55;
-  const heightScale = Math.min(1.15, 900 / Math.max(spanY, 1));
-  if (heightScale < scale) scale = Math.max(0.5, heightScale);
+  const maxScale = modulesMode ? 1.45 : (STATE.moduleFocus ? 1.6 : 1.15);
+  let scale = Math.min(maxScale, (availW - 28) / spanX, (availH - ISO_TOP_BAND - 24) / spanY);
+  scale = Math.max(0.28, scale);
   const contentW = spanX * scale + 28;
-  const w = Math.max(avail, contentW);
+  const w = Math.max(availW, contentW);
   const h = Math.max(240, spanY * scale + ISO_TOP_BAND + 20);
   const ox = (w - spanX * scale) / 2 - minPx * scale;
   const oy = ISO_TOP_BAND + 10 - minPy * scale;
-  iso = {w, h, ox, oy, scale, layers, tileByFile, topBand: ISO_TOP_BAND};
+  iso = {w, h, ox, oy, scale, layers, tileByFile, topBand: ISO_TOP_BAND, modulesMode: !!modulesMode, vw: availW, vh: availH};
+}
+
+function buildIsoLayout() {
+  if (usesModuleOverview()) buildIsoModuleOverview();
+  else buildIsoFilesLayout();
 }
 
 function isoPt(x, y, z) {
@@ -575,14 +766,14 @@ function isoBox(x0, x1, y0, y1, z0, z1, opt) {
   isoFace(top, opt.top || null, opt.stroke, opt.lineWidth, opt.dash);
   ctx.restore();
 }
-function isoTopOutline(t, color, lineWidth) {
+function isoTopOutline(t, color, lineWidth, tw = ISO_TW, td = tw) {
   const P = isoPt;
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;
   ctx.beginPath();
-  const pts = [P(t.x, t.y, t.z1), P(t.x + ISO_TW, t.y, t.z1), P(t.x + ISO_TW, t.y + ISO_TW, t.z1), P(t.x, t.y + ISO_TW, t.z1)];
+  const pts = [P(t.x, t.y, t.z1), P(t.x + tw, t.y, t.z1), P(t.x + tw, t.y + td, t.z1), P(t.x, t.y + td, t.z1)];
   ctx.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.closePath();
@@ -600,19 +791,35 @@ function isoPick(sx, sy) {
   const x0 = (u + v) / 2;
   const y0 = (v - u) / 2;
   const DZ = 2 * ISO_AY / ISO_AZ;
+  const slab = (lo, hi, origin, dir, mn, mx) => {
+    if (!dir) return origin >= mn && origin <= mx;
+    let a = (mn - origin) / dir, b = (mx - origin) / dir;
+    if (a > b) { const tmp = a; a = b; b = tmp; }
+    lo = Math.max(lo, a); hi = Math.min(hi, b);
+    return [lo, hi, lo <= hi];
+  };
+  if (iso.modulesMode) {
+    let best = null, bestT = -Infinity;
+    for (const l of iso.layers) for (const m of l.modules) {
+      let lo = -Infinity, hi = Infinity, r;
+      [lo, hi, r] = slab(lo, hi, x0, 1, m.x, m.x + m.w); if (!r) continue;
+      [lo, hi, r] = slab(lo, hi, y0, 1, m.y, m.y + m.d); if (!r) continue;
+      [lo, hi, r] = slab(lo, hi, 0, DZ, 0, m.height); if (!r) continue;
+      if (hi < 0) continue;
+      if (hi > bestT) { bestT = hi; best = {kind: 'module', m, l}; }
+    }
+    if (best) return best;
+    for (const l of iso.layers) {
+      if (x0 >= l.x && x0 <= l.x + l.w && y0 >= l.y && y0 <= l.y + l.d) return {kind: 'district', d: l};
+    }
+    return {kind: 'empty'};
+  }
   let best = null, bestT = -Infinity;
   for (const l of iso.layers) for (const m of l.modules) for (const t of m.tiles) {
-    let lo = -Infinity, hi = Infinity;
-    const slab = (origin, dir, mn, mx) => {
-      if (!dir) return origin >= mn && origin <= mx;
-      let a = (mn - origin) / dir, b = (mx - origin) / dir;
-      if (a > b) { const tmp = a; a = b; b = tmp; }
-      lo = Math.max(lo, a); hi = Math.min(hi, b);
-      return lo <= hi;
-    };
-    if (!slab(x0, 1, t.x, t.x + ISO_TW)) continue;
-    if (!slab(y0, 1, t.y, t.y + ISO_TW)) continue;
-    if (!slab(0, DZ, t.z0, t.z1)) continue;
+    let lo = -Infinity, hi = Infinity, r;
+    [lo, hi, r] = slab(lo, hi, x0, 1, t.x, t.x + ISO_TW); if (!r) continue;
+    [lo, hi, r] = slab(lo, hi, y0, 1, t.y, t.y + ISO_TW); if (!r) continue;
+    [lo, hi, r] = slab(lo, hi, 0, DZ, t.z0, t.z1); if (!r) continue;
     if (hi < 0) continue;
     if (hi > bestT) { bestT = hi; best = {kind: 'file', fi: t.fi, m, l}; }
   }
@@ -729,7 +936,8 @@ function drawIsoLegend() {
   const scopeLoc = scopeIdx.reduce((n, i) => n + (FILES[i].loc || 0), 0);
   ctx.font = '9.5px system-ui,-apple-system,"Segoe UI",sans-serif';
   ctx.fillStyle = '#93a9b9';
-  const sub = `${scopeIdx.length} files · ${fmt(scopeLoc)} LOC · ${fmt(TOT.errors)} errors · ${fmt(TOT.warnings)} warnings · ${fmt(TOT.exceptions)} exceptions · height ${hs} · depth layer ⊃ module ⊃ file`;
+  const depthTxt = iso.modulesMode ? 'layer ⊃ module (overview)' : 'layer ⊃ module ⊃ file';
+  const sub = `${scopeIdx.length} files · ${fmt(scopeLoc)} LOC · ${fmt(TOT.errors)} errors · ${fmt(TOT.warnings)} warnings · ${fmt(TOT.exceptions)} exceptions · height ${hs} · depth ${depthTxt}`;
   ctx.fillText(fitText(sub, panelW - 24), panelX + 12, panelY + 31);
   ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
   for (const p of placed) {
@@ -751,20 +959,135 @@ function drawIsoLegend() {
   ctx.restore();
 }
 
+function drawIsoModuleLabels() {
+  const P = isoPt;
+  const layers = sortedIsoLayers();
+  for (const l of layers) {
+    const dim = (STATE.layerFocus && l.name !== STATE.layerFocus) ? 0.3 : 1;
+    const mods = [...l.modules].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+    for (const m of mods) {
+      const screenW = (m.w + m.d) * ISO_AX * iso.scale;
+      if (screenW < 26) continue;
+      const [sx, sy] = P(m.x + m.w / 2, m.y + m.d / 2, m.height);
+      const maxW = Math.max(24, Math.min(150, screenW * 0.82));
+      const label = fitText((m.label || m.key) + ' · ' + fmt(m.n), maxW);
+      ctx.save();
+      ctx.globalAlpha = dim;
+      ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(9,15,20,.86)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText(label, sx, sy - 3);
+      ctx.fillStyle = '#dbe9f2';
+      ctx.fillText(label, sx, sy - 3);
+      ctx.restore();
+    }
+  }
+  for (const l of layers) {
+    const dim = (STATE.layerFocus && l.name !== STATE.layerFocus) ? 0.55 : 1;
+    const [px, py] = P(l.x + 8, l.y + 8, 6);
+    ctx.save();
+    ctx.globalAlpha = dim;
+    ctx.font = '600 11px system-ui,-apple-system,"Segoe UI",sans-serif';
+    const title = layerLabel(l.name);
+    const metaBits = [`${l.files.length} file${l.files.length === 1 ? '' : 's'}`, `${l.modules.length} mod${l.modules.length === 1 ? '' : 's'}`, `${fmt(l.loc)} LOC`];
+    if (l.err) metaBits.push(`${l.err} err`);
+    if (l.exc) metaBits.push(`${l.exc} exc`);
+    if (l.warn) metaBits.push(`${l.warn} warn`);
+    const meta = metaBits.join(' · ');
+    ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+    const metaW = ctx.measureText(meta).width;
+    ctx.font = '600 11px system-ui,-apple-system,"Segoe UI",sans-serif';
+    const titleW = ctx.measureText(title).width;
+    const pw = Math.max(titleW, metaW) + 16;
+    const ph = 30;
+    ctx.fillStyle = 'rgba(9,15,20,.86)';
+    rr(px - 6, py - 20, pw, ph, 6);
+    ctx.fill();
+    ctx.strokeStyle = l.offmap ? '#3b4d5c' : '#2f4655';
+    ctx.lineWidth = 1;
+    if (l.offmap) ctx.setLineDash([3, 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = l.offmap ? '#c2ced9' : '#e7f0f6';
+    ctx.fillText(title, px + 2, py - 7);
+    ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.fillStyle = '#9bb0bf';
+    ctx.fillText(meta, px + 2, py + 4);
+    ctx.restore();
+  }
+}
+
+function drawIsoModules() {
+  if (!iso || !ctx) return;
+  prepareCanvas(iso.w, iso.h);
+  const q = STATE.search.trim().toLowerCase();
+  const focus = STATE.layerFocus;
+  const hover = STATE.hoverMod;
+  const selMod = STATE.sel != null ? moduleForFile(STATE.sel) : null;
+  const layers = sortedIsoLayers();
+  for (const l of layers) {
+    const ldim = (focus && l.name !== focus) ? 0.32 : 1;
+    const off = l.offmap;
+    isoBox(l.x, l.x + l.w, l.y, l.y + l.d, -5, 0, {
+      top: off ? '#101a21' : '#14232d',
+      sideRight: off ? '#0c141a' : '#0c151c',
+      sideLeft: off ? '#0e171e' : '#101b23',
+      stroke: off ? '#425563' : (focus === l.name ? '#4f8e98' : '#2a4050'),
+      lineWidth: off ? 1.1 : 1,
+      dash: off ? [5, 4] : null,
+      alpha: ldim,
+    });
+    if (focus === l.name) {
+      const topPts = [isoPt(l.x, l.y, 0), isoPt(l.x + l.w, l.y, 0), isoPt(l.x + l.w, l.y + l.d, 0), isoPt(l.x, l.y + l.d, 0)];
+      ctx.save(); ctx.globalAlpha = 0.75; ctx.strokeStyle = '#6ac9bd'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(topPts[0][0], topPts[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(topPts[i][0], topPts[i][1]);
+      ctx.closePath(); ctx.stroke(); ctx.restore();
+    }
+    const mods = [...l.modules].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+    for (const m of mods) {
+      const mc = q ? moduleMatchCount(m) : m.n;
+      let dim = ldim * (q && !mc ? 0.16 : 1);
+      if (selMod && (selMod.layer !== m.layer || selMod.key !== m.key)) dim *= 0.55;
+      if (dim <= 0.02) continue;
+      const col = moduleColor(m);
+      const isHov = hover === hoverModKey(m.layer, m.key);
+      const isSel = selMod && selMod.layer === m.layer && selMod.key === m.key;
+      const hard = m.status === 'err' || m.status === 'exc' || m.status === 'warn';
+      isoBox(m.x, m.x + m.w, m.y, m.y + m.d, 0, m.height, {
+        top: col,
+        sideRight: shadeColor(col, 0.56),
+        sideLeft: shadeColor(col, 0.74),
+        stroke: isHov ? '#e2f4f2' : (hard || isSel) ? STATUS[isSel ? 'ok' : m.status]?.color || shadeColor(col, 0.4) : shadeColor(col, 0.4),
+        lineWidth: isHov ? 1.6 : isSel ? 2.2 : hard ? 1.1 : 0.7,
+        dash: off ? [4, 3] : null,
+        alpha: Math.max(0.06, dim),
+      });
+      if (isSel) {
+        isoTopOutline({x: m.x, y: m.y, z1: m.height}, '#7bd6cb', 3, m.w, m.d);
+        isoTopOutline({x: m.x, y: m.y, z1: m.height}, '#ffffff', 1, m.w, m.d);
+      } else if (isHov) {
+        isoTopOutline({x: m.x, y: m.y, z1: m.height}, '#e2f4f2', 1.5, m.w, m.d);
+      }
+    }
+  }
+  drawIsoModuleLabels();
+  if (!scopeIdx.length) {
+    ctx.fillStyle = '#8fa4b4';
+    ctx.font = '13px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('No files match this scope.', 24, ISO_TOP_BAND + 40);
+  }
+  drawIsoLegend();
+}
+
 function drawIso() {
   if (!iso || !ctx) return;
-  const W = iso.w, H = iso.h, zoom = zoomOf();
-  let pxScale = Math.min(2, window.devicePixelRatio || 1) * zoom;
-  if (W * H * pxScale * pxScale > PIXEL_CAP) pxScale = Math.max(0.5, Math.sqrt(PIXEL_CAP / (W * H)));
-  const pw = Math.max(1, Math.round(W * pxScale)), ph = Math.max(1, Math.round(H * pxScale));
-  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
-  canvas.style.width = (W * zoom) + 'px';
-  canvas.style.height = (H * zoom) + 'px';
-  ctx.setTransform(pxScale, 0, 0, pxScale, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#0f171d';
-  ctx.fillRect(0, 0, W, H);
-
+  if (iso.modulesMode) { drawIsoModules(); return; }
+  prepareCanvas(iso.w, iso.h);
   const q = STATE.search.trim().toLowerCase();
   const sel = STATE.sel, hov = STATE.hover, focus = STATE.layerFocus;
   const selNeighbors = sel != null ? neighborSet(sel) : null;
@@ -929,9 +1252,8 @@ function draw() {
   drawFlat();
 }
 
-function drawFlat() {
-  if (!layout || !ctx) return;
-  const W = layout.w, H = layout.h, zoom = zoomOf();
+function prepareCanvas(W, H) {
+  const zoom = zoomOf();
   let scale = Math.min(2, window.devicePixelRatio || 1) * zoom;
   if (W * H * scale * scale > PIXEL_CAP) scale = Math.max(0.5, Math.sqrt(PIXEL_CAP / (W * H)));
   const pw = Math.max(1, Math.round(W * scale)), ph = Math.max(1, Math.round(H * scale));
@@ -942,7 +1264,111 @@ function drawFlat() {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#0f171d';
   ctx.fillRect(0, 0, W, H);
+}
 
+function drawFlatDistrictCard(d, dim) {
+
+  const offmap = d.name === '(unplaced)';
+  ctx.save();
+  ctx.globalAlpha = dim;
+  rr(d.x, d.y, d.w, d.h, 9);
+  ctx.fillStyle = offmap ? '#111920' : '#15212a';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = offmap ? '#293641' : '#2a3d49';
+  ctx.setLineDash(offmap ? [4, 3] : []);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'right';
+  ctx.font = '10px system-ui,-apple-system,"Segoe UI",sans-serif';
+  const bits = [];
+  if (d.err) bits.push({t: d.err + ' err', c: '#ff9b9b'});
+  if (d.exc) bits.push({t: d.exc + ' exc', c: '#c9adee'});
+  if (d.warn) bits.push({t: d.warn + ' warn', c: '#e9cf7e'});
+  let bx = d.x + d.w - DIST_PAD;
+  for (let bi = bits.length - 1; bi >= 0; bi--) {
+    const b = bits[bi];
+    const tw = ctx.measureText(b.t).width;
+    ctx.fillStyle = b.c;
+    ctx.fillText(b.t, bx, d.y + 17);
+    bx -= tw + 9;
+  }
+  ctx.textAlign = 'left';
+  ctx.font = '600 12px system-ui,-apple-system,"Segoe UI",sans-serif';
+  ctx.fillStyle = offmap ? '#9fadbb' : '#e3eef6';
+  ctx.fillText(fitText(layerLabel(d.name), Math.max(20, bx - (d.x + DIST_PAD) - 4)), d.x + DIST_PAD, d.y + 17);
+  ctx.font = '10px system-ui,-apple-system,"Segoe UI",sans-serif';
+  ctx.fillStyle = '#95a9b9';
+  let meta = `${d.files.length} file${d.files.length === 1 ? '' : 's'} · ${fmt(d.loc)} LOC`;
+  if (HAS_RULES && d.I != null) meta += ` · I ${d.I.toFixed(2)}`;
+  ctx.fillText(fitText(meta, d.w - DIST_PAD * 2), d.x + DIST_PAD, d.y + 32);
+  ctx.restore();
+}
+
+function drawFlatModules() {
+  if (!layout || !ctx) return;
+  prepareCanvas(layout.w, layout.h);
+  const q = STATE.search.trim().toLowerCase();
+  const focus = STATE.layerFocus;
+  for (const d of layout.dists) drawFlatDistrictCard(d, (focus && d.name !== focus) ? 0.28 : 1);
+  for (const m of layout.mods) {
+    const mc = q ? moduleMatchCount(m) : m.n;
+    const dim = q && !mc ? 0.16 : 1;
+    if (dim <= 0.02) continue;
+    const x = m.x + 2, y = m.y + 2, w = Math.max(1, m.w - 4), h = Math.max(1, m.h - 4);
+    const off = m.layer === '(unplaced)';
+    const hover = STATE.hoverMod === hoverModKey(m.layer, m.key);
+    const selMod = STATE.sel != null ? moduleForFile(STATE.sel) : null;
+    const isSel = selMod && selMod.layer === m.layer && selMod.key === m.key;
+    ctx.save();
+    ctx.globalAlpha = dim;
+    rr(x, y, w, h, 6);
+    ctx.fillStyle = off ? '#111920' : '#14232d';
+    ctx.fill();
+    ctx.lineWidth = hover || isSel ? 1.4 : 1;
+    ctx.strokeStyle = hover ? '#8fe3d8' : isSel ? '#6ac9bd' : (off ? '#3b4d5c' : '#2a4150');
+    if (off) ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (w > 8 && h > 8) {
+      ctx.save(); rr(x, y, w, h, 6); ctx.clip();
+      ctx.fillStyle = moduleColor(m);
+      ctx.fillRect(x, y, 3.5, h);
+      ctx.restore();
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const tx = x + 10, maxW = Math.max(8, w - 18);
+    ctx.font = '600 11px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.fillStyle = off ? '#c2ced9' : '#e6f1f7';
+    ctx.fillText(fitText(m.label || m.key, maxW), tx, y + (h < 32 ? Math.max(13, h * 0.58) : 17));
+    if (h >= 32) {
+      ctx.font = '9.5px system-ui,-apple-system,"Segoe UI",sans-serif';
+      ctx.fillStyle = '#91a8b8';
+      let sub = `${fmt(m.n)} file${m.n === 1 ? '' : 's'} · ${fmt(m.loc)} LOC`;
+      if (q) sub += ` · ${fmt(mc)} hit${mc === 1 ? '' : 's'}`;
+      ctx.fillText(fitText(sub, maxW), tx, y + 29);
+    }
+    if (isSel) {
+      ctx.strokeStyle = '#7bd6cb'; ctx.lineWidth = 2;
+      rr(x - 1, y - 1, w + 2, h + 2, 7); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (!scopeIdx.length) {
+    ctx.fillStyle = '#8fa4b4';
+    ctx.font = '13px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('No files match this scope.', PAD + 4, PAD + 22);
+  }
+}
+
+function drawFlat() {
+  if (!layout || !ctx) return;
+  if (layout.modulesMode) { drawFlatModules(); return; }
+  prepareCanvas(layout.w, layout.h);
   const q = STATE.search.trim().toLowerCase();
   const sel = STATE.sel, hov = STATE.hover, focus = STATE.layerFocus;
   const selNeighbors = sel != null ? neighborSet(sel) : null;
@@ -955,50 +1381,12 @@ function drawFlat() {
   };
 
   // district cards
-  for (const d of layout.dists) {
-    const dim = (focus && d.name !== focus) ? 0.28 : 1;
-    const offmap = d.name === '(unplaced)';
-    ctx.save();
-    ctx.globalAlpha = dim;
-    rr(d.x, d.y, d.w, d.h, 9);
-    ctx.fillStyle = offmap ? '#111920' : '#15212a';
-    ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = offmap ? '#293641' : '#2a3d49';
-    ctx.setLineDash(offmap ? [4, 3] : []);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'right';
-    ctx.font = '10px system-ui,-apple-system,"Segoe UI",sans-serif';
-    const bits = [];
-    if (d.err) bits.push({t: d.err + ' err', c: '#ff9b9b'});
-    if (d.exc) bits.push({t: d.exc + ' exc', c: '#c9adee'});
-    if (d.warn) bits.push({t: d.warn + ' warn', c: '#e9cf7e'});
-    let bx = d.x + d.w - DIST_PAD;
-    for (let bi = bits.length - 1; bi >= 0; bi--) {
-      const b = bits[bi];
-      const tw = ctx.measureText(b.t).width;
-      ctx.fillStyle = b.c;
-      ctx.fillText(b.t, bx, d.y + 17);
-      bx -= tw + 9;
-    }
-    ctx.textAlign = 'left';
-    ctx.font = '600 12px system-ui,-apple-system,"Segoe UI",sans-serif';
-    ctx.fillStyle = offmap ? '#9fadbb' : '#e3eef6';
-    ctx.fillText(fitText(layerLabel(d.name), Math.max(20, bx - (d.x + DIST_PAD) - 4)), d.x + DIST_PAD, d.y + 17);
-    ctx.font = '10px system-ui,-apple-system,"Segoe UI",sans-serif';
-    ctx.fillStyle = '#95a9b9';
-    let meta = `${d.files.length} file${d.files.length === 1 ? '' : 's'} · ${fmt(d.loc)} LOC`;
-    if (HAS_RULES && d.I != null) meta += ` · I ${d.I.toFixed(2)}`;
-    ctx.fillText(fitText(meta, d.w - DIST_PAD * 2), d.x + DIST_PAD, d.y + 32);
-    ctx.restore();
-  }
+  for (const d of layout.dists) drawFlatDistrictCard(d, (focus && d.name !== focus) ? 0.28 : 1);
 
   // wires (behind buildings)
   const pt = i => {
     const p = layout.pos.get(i);
+    if (!p) return null;
     const h = heightOf(i);
     return [p.x + BLD_W / 2, p.base - Math.max(5, h * 0.55)];
   };
@@ -1006,14 +1394,20 @@ function drawFlat() {
     const ts = edgeTargets(e);
     if (ts.length <= 1) return pt(ts[0] ?? e.t);
     let sx = 0, sy = 0, n = 0;
-    for (const ti of ts) { const [x, y] = pt(ti); sx += x; sy += y; n++; }
-    return [sx / n, sy / n];
+    for (const ti of ts) {
+      const q = pt(ti);
+      if (!q) continue;
+      sx += q[0]; sy += q[1]; n++;
+    }
+    return n ? [sx / n, sy / n] : null;
   };
   ctx.lineCap = 'round';
   for (const e of EDGES_SORTED) {
     const ws = wireStyle(e);
     if (!ws) continue;
-    const [x1, y1] = pt(e.f), [x2, y2] = ptTarget(e);
+    const p1 = pt(e.f), p2 = ptTarget(e);
+    if (!p1 || !p2) continue;
+    const [x1, y1] = p1, [x2, y2] = p2;
     if (![x1, y1, x2, y2].every(Number.isFinite)) continue;
     const len = Math.hypot(x2 - x1, y2 - y1) || 1;
     const mx = (x1 + x2) / 2;
@@ -1105,10 +1499,19 @@ function scheduleDraw() {
 function updateCanvasAria() {
   if (!canvas) return;
   if (STATE.mode === 'iso') {
-    canvas.setAttribute('aria-label', `Architecture board, 2.5D presentation view: ${scopeIdx.length} files in ${iso ? iso.layers.length : 0} layer slabs and ${iso ? iso.layers.reduce((n, l) => n + l.modules.length, 0) : 0} module trays; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
+    if (iso && iso.modulesMode) {
+      const mods = iso.layers.reduce((n, l) => n + l.modules.length, 0);
+      canvas.setAttribute('aria-label', `Architecture board, 2.5D module overview: ${scopeIdx.length} files grouped into ${mods} module blocks across ${iso.layers.length} layer slabs; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Click a module to open its files.`);
+    } else {
+      canvas.setAttribute('aria-label', `Architecture board, 2.5D presentation view: ${scopeIdx.length} files in ${iso ? iso.layers.length : 0} layer slabs and ${iso ? iso.layers.reduce((n, l) => n + l.modules.length, 0) : 0} module trays; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
+    }
     return;
   }
-  canvas.setAttribute('aria-label', `Architecture board: ${scopeIdx.length} files in ${layout ? layout.dists.length : 0} districts; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
+  if (layout && layout.modulesMode) {
+    canvas.setAttribute('aria-label', `Architecture board, module overview: ${scopeIdx.length} files grouped into ${layout.mods.length} module cards across ${layout.dists.length} layer districts; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Click a module to open its files.`);
+  } else {
+    canvas.setAttribute('aria-label', `Architecture board: ${scopeIdx.length} files in ${layout ? layout.dists.length : 0} districts; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
+  }
 }
 
 function canvasPoint(ev) {
@@ -1128,6 +1531,16 @@ function hitTest(ev) {
 function hitTestFlat(ev) {
   if (!layout) return null;
   const [x, y] = canvasPoint(ev);
+  if (layout.modulesMode) {
+    for (const m of layout.mods) {
+      if (x >= m.x + 2 && x <= m.x + m.w - 2 && y >= m.y + 2 && y <= m.y + m.h - 2)
+        return {kind: 'module', m, d: m.d};
+    }
+    for (const d of layout.dists) {
+      if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h) return {kind: 'district', d};
+    }
+    return {kind: 'empty'};
+  }
   for (const d of layout.dists) {
     if (x < d.x || x > d.x + d.w || y < d.y || y > d.y + d.h) continue;
     if (y < d.gridY - 2) return {kind: 'district', d};
@@ -1142,17 +1555,9 @@ function hitTestFlat(ev) {
   return {kind: 'empty'};
 }
 
-function showTip(ev, i) {
-  const f = FILES[i], st = STATUS[f.status];
-  const bits = [];
-  if (f.errCount) bits.push(`<span style="color:#ff9b9b">${f.errCount} forbidden</span>`);
-  if (f.excCount) bits.push(`<span style="color:#c9adee">${f.excCount} baselined</span>`);
-  if (f.warnCount) bits.push(`<span style="color:#ecd17e">${f.warnCount} warning${f.warnCount === 1 ? '' : 's'}</span>`);
+function placeTip(ev, html) {
   const tip = $('tip');
-  tip.innerHTML = `<div class="tb">${esc(f.p)}</div>
-    <div class="tm" style="margin-top:0"><span style="color:${st.color}">●</span> ${esc(st.label)} · ${esc(layerLabel(f.layer))}</div>
-    <div class="tm">${fmt(f.loc)} LOC · ${fmt(f.sym)} symbols · CX ${fmt(f.cx)} · churn ${fmt(f.churn)}</div>
-    <div class="tm">imports ${OUT[i].length} · importers ${IN[i].length}${bits.length ? '<br>' + bits.join(' · ') : ''}</div>`;
+  tip.innerHTML = html;
   tip.style.display = 'block';
   const pad = 12, tw = tip.offsetWidth || 300, th = tip.offsetHeight || 100;
   let x = ev.clientX + pad, y = ev.clientY + pad;
@@ -1160,6 +1565,28 @@ function showTip(ev, i) {
   if (y + th > window.innerHeight - 6) y = ev.clientY - th - pad;
   tip.style.left = Math.max(6, x) + 'px';
   tip.style.top = Math.max(6, y) + 'px';
+}
+function showTip(ev, i) {
+  const f = FILES[i], st = STATUS[f.status];
+  const bits = [];
+  if (f.errCount) bits.push(`<span style="color:#ff9b9b">${f.errCount} forbidden</span>`);
+  if (f.excCount) bits.push(`<span style="color:#c9adee">${f.excCount} baselined</span>`);
+  if (f.warnCount) bits.push(`<span style="color:#ecd17e">${f.warnCount} warning${f.warnCount === 1 ? '' : 's'}</span>`);
+  placeTip(ev, `<div class="tb">${esc(f.p)}</div>
+    <div class="tm" style="margin-top:0"><span style="color:${st.color}">●</span> ${esc(st.label)} · ${esc(layerLabel(f.layer))}</div>
+    <div class="tm">${fmt(f.loc)} LOC · ${fmt(f.sym)} symbols · CX ${fmt(f.cx)} · churn ${fmt(f.churn)}</div>
+    <div class="tm">imports ${OUT[i].length} · importers ${IN[i].length}${bits.length ? '<br>' + bits.join(' · ') : ''}</div>`);
+}
+function showModuleTip(ev, m) {
+  const st = STATUS[m.status];
+  const bits = [];
+  if (m.err) bits.push(`${m.err} forbidden`);
+  if (m.exc) bits.push(`${m.exc} baselined`);
+  if (m.warn) bits.push(`${m.warn} warning${m.warn === 1 ? '' : 's'}`);
+  placeTip(ev, `<div class="tb">${esc(m.key === '.' ? `${layerLabel(m.layer)} · root files` : m.key)}</div>
+    <div class="tm" style="margin-top:0"><span style="color:${st.color}">●</span> ${esc(st.label)} · ${esc(layerLabel(m.layer))}</div>
+    <div class="tm">${fmt(m.n)} file${m.n === 1 ? '' : 's'} · ${fmt(m.loc)} LOC${bits.length ? ' · ' + bits.join(' · ') : ''}</div>
+    <div class="tm">Click to open module files</div>`);
 }
 function hideTip() { $('tip').style.display = 'none'; }
 
@@ -1172,6 +1599,11 @@ function renderChips() {
   chips.push(`<span class="chip" title="Docs/config/assets stay in the model; Code only hides them on the board">Scope <b>${STATE.scope === 'all' ? 'All' : 'Code'}</b> · ${scopeIdx.length}/${FILES.length} files</span>`);
   if (STATE.layerFocus)
     chips.push(`<span class="chip">Layer <b>${esc(layerLabel(STATE.layerFocus))}</b><button type="button" data-act="clear-layer" aria-label="Clear layer focus">✕</button></span>`);
+  if (STATE.moduleFocus) {
+    const mf = STATE.moduleFocus;
+    const n = scopeIdx.filter(i => FILES[i].layer === mf.layer && moduleKeyFor(i) === mf.key).length;
+    chips.push(`<span class="chip">Module <b>${esc(moduleDisplayName(mf.key))}</b> · ${n} file${n === 1 ? '' : 's'}<button type="button" data-act="clear-module" aria-label="Back to layer modules">✕</button></span>`);
+  }
   if (STATE.search.trim()) {
     const n = scopeIdx.filter(matchesQuery).length;
     chips.push(`<span class="chip">Search “${esc(STATE.search.trim())}” · <b>${n}</b> match${n === 1 ? '' : 'es'}<button type="button" data-act="clear-search" aria-label="Clear search">✕</button></span>`);
@@ -1197,6 +1629,9 @@ function renderLegend() {
   const hs = [...$('height').options].find(o => o.value === STATE.height)?.text || STATE.height;
   const cs = [...$('color').options].find(o => o.value === STATE.color)?.text || STATE.color;
   const okLabel = HAS_RULES ? 'Follows rules' : 'Lint-clean';
+  const modOverview = usesModuleOverview();
+  const isoHint = STATE.mode === 'iso' ? (modOverview ? '2.5D module overview · depth = layer ⊃ module · ' : '2.5D presentation · depth = layer ⊃ module ⊃ file · ') : '';
+  const clickHint = modOverview ? 'Click module to open files · layer header to focus' : 'Click building to inspect · district header to focus';
   $('legend').innerHTML = `
     <span class="leg"><i class="sw" style="background:${STATUS.ok.color}"></i>${okLabel}</span>
     <span class="leg"><i class="sw" style="background:${STATUS.warn.color}"></i>Has warnings</span>
@@ -1210,7 +1645,7 @@ function renderLegend() {
     <span class="leg"><i class="ln" style="background:#b08ae6"></i>baselined</span>
     <span class="leg"><i class="ln" style="background:#7f8b99"></i>off map</span>
     <span class="sep">|</span>
-    <span class="hint">${STATE.mode === 'iso' ? '2.5D presentation · depth = layer ⊃ module ⊃ file · ' : ''}Height = <b>${esc(hs)}</b> · Color = <b>${esc(cs)}</b> · Click building to inspect · district header to focus · <kbd>/</kbd> search</span>`;
+    <span class="hint">${isoHint}Height = <b>${esc(hs)}</b> · Color = <b>${esc(cs)}</b> · ${clickHint} · <kbd>/</kbd> search</span>`;
 }
 
 // ------------------------------------------------------------ overview
@@ -1554,9 +1989,38 @@ function setTab(tab) {
   renderTabs();
   renderPane(tab);
 }
+function fileVisible(i) {
+  if (STATE.mode === 'iso') return !!(iso && iso.tileByFile && iso.tileByFile.has(i));
+  return !!(layout && layout.pos && layout.pos.has(i));
+}
+function revealFile(i) {
+  if (fileVisible(i)) return;
+  const mf = moduleForFile(i);
+  STATE.layerFocus = mf.layer;
+  STATE.moduleFocus = {layer: mf.layer, key: mf.key};
+  STATE.hover = null; STATE.hoverMod = null; hideTip();
+  STATE.zoom = 1; updateZoomUi();
+  refreshScope();
+  const wrap = $('boardWrap');
+  wrap.scrollLeft = 0; wrap.scrollTop = 0;
+  renderLegend();
+}
+function focusChanged() {
+  STATE.sel = null; STATE.hist = [];
+  STATE.hover = null; STATE.hoverMod = null; hideTip();
+  STATE.zoom = 1; updateZoomUi();
+  refreshScope();
+  renderChips();
+  renderLegend();
+  renderPane(STATE.tab);
+  const wrap = $('boardWrap');
+  wrap.scrollLeft = 0; wrap.scrollTop = 0;
+  scheduleDraw();
+}
 function selectFile(i, openInspect = true) {
   if (i == null || Number.isNaN(+i) || +i < 0 || +i >= FILES.length) return;
   i = +i;
+  revealFile(i);
   if (STATE.sel !== i) {
     if (STATE.sel != null) {
       STATE.hist.push(STATE.sel);
@@ -1572,23 +2036,47 @@ function selectFile(i, openInspect = true) {
 }
 function goBack() {
   if (!STATE.hist.length) return;
-  STATE.sel = STATE.hist.pop();
+  const i = STATE.hist.pop();
+  if (i == null || i < 0 || i >= FILES.length) return;
+  revealFile(i);
+  STATE.sel = i;
   renderChips();
   setTab('inspect');
   scheduleDraw();
 }
 function toggleLayer(name) {
   if (!name) return;
-  const next = STATE.layerFocus === name ? null : name;
-  if (next) { STATE.sel = null; STATE.hist = []; hideTip(); }
+  const next = (STATE.layerFocus === name && !STATE.moduleFocus) ? null : name;
   STATE.layerFocus = next;
-  renderChips();
-  if (STATE.tab === 'overview' || STATE.tab === 'modules') renderPane(STATE.tab);
-  scheduleDraw();
+  STATE.moduleFocus = null;
+  focusChanged();
+}
+function enterModule(m) {
+  if (!m || !m.layer) return;
+  STATE.layerFocus = m.layer;
+  STATE.moduleFocus = {layer: m.layer, key: m.key};
+  focusChanged();
+}
+function clearModuleFocus() {
+  if (!STATE.moduleFocus) return;
+  STATE.moduleFocus = null;
+  focusChanged();
+}
+function clearLayerFocus() {
+  if (!STATE.layerFocus && !STATE.moduleFocus) return;
+  STATE.layerFocus = null;
+  STATE.moduleFocus = null;
+  focusChanged();
 }
 function clearSelectionAndFocus() {
+  if (!STATE.sel && !STATE.layerFocus && !STATE.moduleFocus) return;
+  if (STATE.layerFocus || STATE.moduleFocus) {
+    STATE.layerFocus = null;
+    STATE.moduleFocus = null;
+    focusChanged();
+    return;
+  }
   STATE.sel = null;
-  STATE.layerFocus = null;
   STATE.hist = [];
   hideTip();
   renderChips();
@@ -1691,8 +2179,10 @@ function requestResize() {
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
     const w = Math.floor($('boardWrap').clientWidth || 0);
-    const curW = STATE.mode === 'iso' ? (iso && iso.w) : (layout && layout.w);
-    if (curW && w === curW) return;
+    const h = Math.floor($('boardWrap').clientHeight || 0);
+    const curW = STATE.mode === 'iso' ? (iso && iso.vw) : (layout && layout.vw);
+    const curH = STATE.mode === 'iso' ? (iso && iso.vh) : (layout && layout.vh);
+    if (curW && w === curW && curH === h) return;
     refreshScope();
     scheduleDraw();
   });
@@ -1810,10 +2300,9 @@ function init() {
       STATE.devLimit = 120;
       renderDeviations();
     } else if (act === 'clear-layer') {
-      STATE.layerFocus = null;
-      renderChips();
-      if (STATE.tab === 'overview' || STATE.tab === 'modules') renderPane(STATE.tab);
-      scheduleDraw();
+      clearLayerFocus();
+    } else if (act === 'clear-module') {
+      clearModuleFocus();
     } else if (act === 'clear-search') {
       STATE.search = '';
       $('search').value = '';
@@ -1849,18 +2338,27 @@ function init() {
     const h = hitTest(ev);
     const fi = h && h.kind === 'file' ? h.fi : null;
     if (fi !== STATE.hover) { STATE.hover = fi; scheduleDraw(); }
-    canvas.style.cursor = h && (h.kind === 'file' || h.kind === 'district') ? 'pointer' : 'default';
-    if (fi != null) showTip(ev, fi); else hideTip();
+    const hm = h && h.kind === 'module' ? hoverModKey(h.m.layer, h.m.key) : null;
+    if (hm !== STATE.hoverMod) { STATE.hoverMod = hm; scheduleDraw(); }
+    canvas.style.cursor = h && (h.kind === 'file' || h.kind === 'district' || h.kind === 'module') ? 'pointer' : 'default';
+    if (fi != null) showTip(ev, fi);
+    else if (h && h.kind === 'module') showModuleTip(ev, h.m);
+    else hideTip();
   });
   canvas.addEventListener('mouseleave', () => {
-    if (STATE.hover != null) { STATE.hover = null; scheduleDraw(); }
+    if (STATE.hover != null || STATE.hoverMod != null) {
+      STATE.hover = null; STATE.hoverMod = null; scheduleDraw();
+    }
     hideTip();
   });
   canvas.addEventListener('click', ev => {
     const h = hitTest(ev);
-    if (h && h.kind === 'file') selectFile(h.fi, true);
-    else if (h && h.kind === 'district') toggleLayer(h.d.name);
-    else if (h) clearSelectionAndFocus();
+    if (h && h.kind === 'module') enterModule(h.m);
+    else if (h && h.kind === 'file') selectFile(h.fi, true);
+    else if (h && h.kind === 'district') {
+      if (STATE.moduleFocus) clearModuleFocus();
+      else toggleLayer(h.d.name);
+    } else if (h) clearSelectionAndFocus();
   });
 
   window.addEventListener('resize', requestResize);
