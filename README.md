@@ -268,6 +268,14 @@ those two tests skip. Go e2e also requires `go` (it verifies `go list` +
    `package.json` (`bbMarketplace` category, screenshots under `docs/`) and
    `PLUGIN_OVERVIEW.md`.
 
+## Inspiration
+
+The board's concept and visual language — modules as districts, files as
+buildings and forbidden imports as curved wires — were inspired by
+[Tomography](https://github.com/F-ONE-Group/tomography) (MIT, F-ONE Group).
+Tomography is an independent project and does not endorse this plugin; this
+plugin reads ripwire evidence instead.
+
 ## License
 
 MIT for this plugin. ripwire is a separate project licensed Apache-2.0; this

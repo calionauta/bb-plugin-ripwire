@@ -11,6 +11,14 @@ Select a local BB project, auto-detect `.ripwire.rules`, `ripwire.rules`, `ripwi
 
 Consumes ripwire's native outputs (`--export`, `--dump-graph --role=import`, `--arch`, `--deps`, `--lint`, `--html`) without a custom rule dialect. For Go files, per-file imports use the standard-library `go/parser` with `go list` package data; without Go it falls back to ripwire's package-expanded Go edges. The same engine is available through `bb ripwire board` and the bundled skill.
 
+## Inspiration
+
+The board's concept and visual language — modules as districts, files as
+buildings and forbidden imports as curved wires — were inspired by
+[Tomography](https://github.com/F-ONE-Group/tomography) (MIT, F-ONE Group).
+Tomography is an independent project and does not endorse this plugin; the
+board here reads ripwire evidence instead.
+
 ## Requirements
 
 - BB 0.52+ with plugin SDK 0.6.255+.
