@@ -1,35 +1,22 @@
-# Ripwire Board
+## What you get
 
-An architecture conformance board for BB, built on evidence from the installed
-[ripwire](https://github.com/redhat-et/ripwire) CLI.
+Ripwire Board turns the evidence already produced by [ripwire](https://github.com/redhat-et/ripwire) into one self-contained interactive HTML board. See which files break your layer rules, which imports cross the lines you declared, where lint warnings cluster, and what is already accepted by a baseline.
 
-Run a repo through ripwire and get one self-contained interactive HTML board:
+The board shows layer districts and file buildings sized by lines of code and coloured by conformance, including errors and baselined exceptions from `ripwire --arch`:
 
-- layer districts and file buildings sized by LOC, coloured by conformance;
-- errors, baselined exceptions, lint warnings and off-map files;
-- per-file imports/importers, external imports, module metrics;
-- `ripwire --arch` verdicts, layer instability and ripwire module metrics
-  (`propagation_cost`, zones, pain modules).
+- lint warnings and off-map files;
+- per-file imports and importers, cycles and external imports;
+- module size, complexity, instability and `ripwire --arch` metrics such as `propagation_cost` and pain modules.
 
-The plugin is a consumer, not a fork: it uses ripwire's `--arch` rule format
-and verdicts, `--dump-graph` edges, `--export` metrics, `--deps` and `--lint`.
-No import resolver or custom architecture rule dialect is added. Go edges use
-`go list` + Go's official parser (`go/parser`) when the toolchain is present,
-with `--dump-graph` labelled fallback; no regex import scanning.
-No Python requirement and no runtime npm dependencies.
+## How it works
 
-Commands:
+The plugin runs the ripwire CLI on the named repository and consumes its native outputs: `--export`, `--dump-graph --role=import`, `--arch`, `--deps` and `--lint`. There is no custom architecture rule dialect: layer rules and forbidden imports stay in your ripwire `.rules` file, and baselined rows remain ripwire's exceptions.
 
-```sh
-bb ripwire doctor
-bb ripwire install          # pinned v0.7.3 release, sha256 verified
-bb ripwire board . --rules ripwire.rules --out docs/board.html
-bb ripwire baseline . --rules ripwire.rules
-```
+For Go files, per-file imports come from the official Go parser with `go list` package data; if the Go toolchain is unavailable the board falls back to ripwire's package-expanded Go edges and says so in the board.
 
-Requires ripwire >= 0.7.2 (`--dump-graph` and baseline support). The board is
-self-contained HTML; attach it with inline-vis in a thread or open the file in
-a browser. Paths are server-local to the BB host.
+## Requirements
 
-The screenshot in this listing is the real board generated from this
-repository's own source (layers declared in `ripwire.rules`).
+- BB 0.52 or newer with plugin SDK 0.6.255 or newer.
+- ripwire 0.7.2 or newer, installed separately. `bb ripwire install` downloads pinned ripwire 0.7.3 with SHA-256 verification on Linux x64/arm64 and macOS arm64; on other platforms install ripwire manually or set `RIPWIRE_BIN`.
+- Optional: Go toolchain for authoritative Go package and file edges.
+- Paths are resolved on the BB server host. There is no Python requirement and no runtime npm dependency.

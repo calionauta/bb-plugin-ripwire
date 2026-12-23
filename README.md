@@ -52,18 +52,26 @@ to files. There is no regex import lexer.
 
 ## Install
 
-From a local checkout:
+From the public GitHub repository (BB builds on install):
+
+```sh
+bb plugin install https://github.com/calionauta/bb-plugin-ripwire --yes
+bb plugin reload ripwire
+bb ripwire doctor
+```
+
+Or from a local checkout:
 
 ```sh
 bb plugin build
 bb plugin install --yes .
 bb plugin reload ripwire
-bb ripwire doctor
 ```
 
-For a release, the package follows the BB marketplace flow (public GitHub repo
-tagged `vX.Y.Z` and/or `npm publish`; see *Release* below). The plugin directory
-is server-local: paths passed to `bb ripwire` are resolved on the BB server host
+The repository is structured for the BB marketplace: public GitHub repo,
+topic `bb-plugin`, semver tag `vX.Y.Z`, listing metadata in `package.json`
+(`bbMarketplace`), `PLUGIN_OVERVIEW.md` and `docs/board.png`. The plugin is
+server-local: paths passed to `bb ripwire` are resolved on the BB server host
 (in the thread's working directory when the CLI runs there).
 
 ## Commands
