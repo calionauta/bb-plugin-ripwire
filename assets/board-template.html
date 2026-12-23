@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ripwire-board — __NAME__</title>
+<style>
+:root{
+ --bg:#10161c;--panel:#131e26;--panel2:#16222b;--card:#18252f;--line:#293a46;--line2:#334a58;
+ --fg:#e4ecf2;--fg2:#cbd8e2;--mut:#9db1c0;--dim:#8b9eae;
+ --ok:#69ad6f;--warn:#dfc05b;--err:#e36767;--exc:#a883df;--off:#6f7d8e;
+ --teal:#4fb8ac;--teal-bright:#7bd6cb;--red:#ff6f6f;--purple:#b08ae6;--amber:#e6c35f;
+ --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark;overflow:hidden}
+button,input,select{font:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible,canvas:focus-visible{outline:2px solid var(--teal-bright);outline-offset:1px}
+.app{height:100vh;min-height:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:8px 12px;background:#0d141a;border-bottom:1px solid var(--line);flex:none}
+.brand{display:flex;align-items:center;gap:8px;min-width:0}
+.logo{font-family:var(--mono);font-size:11.5px;color:var(--teal);letter-spacing:.02em;white-space:nowrap}
+.repo{font-weight:650;font-size:13.5px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hmeta{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp{flex:1;min-width:4px}
+.controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ctl{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--mut);white-space:nowrap}
+select{background:#12202a;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:3px 5px;font-size:11.5px;max-width:130px}
+.search{position:relative;display:inline-flex;align-items:center}
+.search input{width:172px;background:#12202a;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:4px 25px 4px 8px;font-size:11.5px}
+.search input::placeholder{color:#7f93a3}
+.search kbd{position:absolute;right:6px;color:#738797;font:10px var(--mono);border:1px solid #2c3f4d;border-radius:3px;padding:0 3px;pointer-events:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{background:#12202a;border:0;color:var(--mut);padding:4px 8px;font-size:11px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:#20414a;color:#e6faf6}
+.btn{background:#152530;border:1px solid var(--line);color:var(--fg2);border-radius:6px;padding:4px 8px;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.btn:hover,.seg button:hover{color:#fff;border-color:var(--line2)}
+.chips{display:none;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 12px;background:#101920;border-bottom:1px solid var(--line);flex:none;font-size:11px}
+.chips.on{display:flex}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--fg2);background:#1a2a35;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.chip b{color:#e8f3f8}
+.chip button{background:none;border:0;color:var(--mut);cursor:pointer;padding:0 0 0 2px;font-size:11px;line-height:1}
+.chip button:hover{color:#fff}
+main{flex:1;display:flex;min-height:0}
+#boardWrap{flex:1;min-width:0;overflow:auto;position:relative;background:#0f171d;scrollbar-gutter:stable}
+canvas{display:block;outline:none;cursor:default}
+aside{width:clamp(315px,27vw,385px);flex:none;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line)}
+.tabs{display:flex;flex:none;border-bottom:1px solid var(--line);background:#101920;overflow-x:auto}
+.tabs button{flex:1 0 auto;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:9px 7px 8px;font-size:11.5px;cursor:pointer;white-space:nowrap;display:inline-flex;justify-content:center;align-items:center;gap:5px}
+.tabs button:hover{color:var(--fg2)}
+.tabs button.on{color:#fff;border-bottom-color:var(--teal)}
+.tabn{font-size:9.5px;background:#302127;color:#ffb4b4;border:1px solid #56333a;border-radius:999px;padding:0 5px;line-height:15px;min-width:16px;text-align:center}
+.pane{flex:1;min-height:0;overflow:auto;padding:12px 14px 20px;display:none}
+.pane.on{display:block}
+h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);font-weight:600;margin:16px 0 7px}
+h2:first-child{margin-top:0}
+.scoreRow{display:flex;align-items:center;gap:14px;padding:2px 0 2px}
+.ring{--p:0;--rc:var(--teal);width:78px;height:78px;border-radius:50%;background:conic-gradient(var(--rc) calc(var(--p)*1%),#263845 0);display:grid;place-items:center;flex:none}
+.ringIn{width:60px;height:60px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-size:21px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.scoreMeta{min-width:0}
+.scoreMeta .k{font-size:12px;font-weight:650;color:var(--fg)}
+.scoreMeta .v{font-size:10.5px;color:var(--mut);line-height:1.42;margin-top:2px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.cards3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 7px 6px;min-width:0}
+.stat .v{font-size:20px;font-weight:650;line-height:1.05;font-variant-numeric:tabular-nums}
+.stat .l{font-size:9px;text-transform:uppercase;letter-spacing:.045em;color:var(--mut);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .s{font-size:9px;color:var(--dim);line-height:1.25;margin-top:3px;word-break:break-word}
+.totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px;padding:8px;background:#121c24;border:1px solid var(--line);border-radius:7px}
+.tot .v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.tot .l{font-size:8.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.035em;margin-top:1px}
+.tableWrap{overflow:auto;border:1px solid var(--line);border-radius:7px;background:#111b22}
+table{border-collapse:collapse;width:100%;font-size:11px;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:#13212a;color:var(--mut);font-weight:600;text-align:right;padding:6px 5px;border-bottom:1px solid var(--line);font-size:9px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:5px 5px;border-bottom:1px solid #1d2c36;text-align:right;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+tbody tr[data-act]{cursor:pointer}
+tbody tr[data-act]:hover{background:#192a34}
+tbody tr.on{background:#1d373e}
+td.name{max-width:112px;overflow:hidden;text-overflow:ellipsis}
+.num-err{color:#ff9c9c;font-weight:600}.num-warn{color:#e8cf7e}.num-exc{color:#c7abef}.num-mut{color:var(--dim)}
+.extrow{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #1c2b35;font-size:11px}
+.extrow:last-child{border-bottom:0}
+.extwrap{flex:1;min-width:0}
+.extname{font-family:var(--mono);font-size:10.5px;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.extn{color:var(--mut);font-variant-numeric:tabular-nums;font-size:10.5px}
+.bar{height:3px;background:#223540;border-radius:2px;margin-top:2px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--teal)}
+.muted{color:var(--mut)}.small{font-size:10.5px}.mono{font-family:var(--mono)}
+details.limits{margin-top:14px;border:1px solid var(--line);border-radius:7px;background:#111b22}
+details.limits summary{cursor:pointer;padding:8px 9px;font-size:11px;color:var(--fg2);font-weight:600}
+details.limits summary:hover{color:#fff}
+.limitsBody{padding:0 10px 11px;font-size:10.5px;color:var(--mut);line-height:1.52}
+.limitsBody h4{margin:10px 0 3px;font-size:9.5px;color:var(--fg2);text-transform:uppercase;letter-spacing:.045em}
+.limitsBody ul{margin:3px 0 0 16px;padding:0}
+.limitsBody li{margin:2px 0}
+.limitsBody b{color:var(--fg2);font-weight:600}
+.limitsBody code{font-family:var(--mono);font-size:10px;color:var(--fg2)}
+.devbar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px}
+.fbtn{background:#15222c;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:3px 8px;font-size:10.5px;cursor:pointer}
+.fbtn:hover{color:#e6f3f7;border-color:var(--line2)}
+.fbtn.on{background:#1e3a42;color:#e7faf6;border-color:#3d666e}
+.devsearch{width:100%;background:#101b23;border:1px solid var(--line);border-radius:6px;color:var(--fg);padding:5px 8px;font-size:11.5px;margin-bottom:9px}
+.devsearch::placeholder{color:#7f93a3}
+.devsec{margin-top:13px}
+.devsec h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 5px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.devsec h3 .cnt{letter-spacing:0;text-transform:none;color:var(--dim);font-size:10px;font-weight:400}
+.devRow{display:flex;align-items:flex-start;gap:6px;padding:6px 7px;border:1px solid var(--line);border-radius:6px;background:#142029;margin-bottom:5px;font-size:11px;min-width:0}
+.devRow:hover{background:#192a34}
+button.devMain{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0;display:block}
+.devPath{font-family:var(--mono);font-size:10.5px;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.devSub{color:var(--mut);font-size:10px;display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;align-items:center}
+.pill{display:inline-flex;align-items:center;border-radius:4px;padding:1px 5px;font-size:9.5px;line-height:1.45;border:1px solid transparent;white-space:nowrap}
+.pill.err{color:#ffd7d7;background:#3a2024;border-color:#5e3238}
+.pill.warn{color:#f6e3ae;background:#372f1b;border-color:#5a4a26}
+.pill.exc{color:#eadfff;background:#2c223d;border-color:#473563}
+.pill.ok{color:#d2eed4;background:#1c3021;border-color:#334f38}
+.pill.mut{color:var(--fg2);background:#1b2a35;border-color:var(--line)}
+.xn{color:var(--warn);font-size:9.5px}
+button.tlink{background:none;border:0;color:var(--teal);font-family:var(--mono);font-size:10px;cursor:pointer;padding:0;text-align:left}
+button.tlink:hover{text-decoration:underline;color:#8fe3d8}
+.empty{color:var(--dim);font-size:11px;padding:9px 2px;line-height:1.5}
+.moreBtn{width:100%;background:#15222c;border:1px solid var(--line);color:var(--fg2);border-radius:6px;padding:5px;font-size:10.5px;cursor:pointer;margin-top:4px}
+.moreBtn:hover{background:#1c2c37}
+.ruleSummary{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
+.ih{display:flex;align-items:flex-start;gap:6px;margin-bottom:8px}
+.ihMain{flex:1;min-width:0}
+.fname{font-size:13px;font-weight:650;line-height:1.25;word-break:break-word}
+.fpath{font-family:var(--mono);font-size:10px;color:var(--mut);margin-top:3px;word-break:break-all}
+.iconBtn{background:#15222c;border:1px solid var(--line);color:var(--fg2);border-radius:5px;padding:3px 6px;font-size:10px;cursor:pointer;flex:none}
+.iconBtn:hover{color:#fff;border-color:var(--line2)}
+.tags{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px}
+.igrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.im{background:#142029;border:1px solid var(--line);border-radius:6px;padding:6px 7px;min-width:0}
+.im .v{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.im .l{font-size:8.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edgeList{margin:0;padding:0;list-style:none}
+.edgeRow{display:flex;gap:6px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #1c2b35;font-size:10.5px}
+.edgeRow:last-child{border-bottom:0}
+.edgeMain{flex:1;min-width:0}
+.specs{font-family:var(--mono);font-size:9.5px;color:var(--dim);margin-top:2px;word-break:break-all}
+.specChips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.specChip{font-family:var(--mono);font-size:9.5px;color:var(--fg2);background:#12202a;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.rulelist{font-family:var(--mono);font-size:10px;color:var(--fg2);line-height:1.65;word-break:break-word}
+.notelist{font-size:10.5px;color:var(--mut);line-height:1.6}
+footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:6px 12px;background:#0b1117;border-top:1px solid var(--line);font-size:10px;color:var(--mut)}
+.leg{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.sw{width:9px;height:9px;border-radius:2px;display:inline-block}
+.ln{width:14px;height:2px;border-radius:1px;display:inline-block}
+.sep{color:#344451}
+.hint{margin-left:auto;white-space:nowrap;color:var(--dim)}
+.hint b{color:var(--fg2);font-weight:550}
+.hint kbd{font:9.5px var(--mono);border:1px solid #2c3f4d;border-radius:3px;padding:0 3px;color:var(--mut)}
+#tip{position:fixed;z-index:60;pointer-events:none;display:none;max-width:390px;background:rgba(9,15,20,.97);border:1px solid #3a5361;border-radius:7px;padding:7px 9px;box-shadow:0 8px 26px rgba(0,0,0,.45);font-size:10.5px;line-height:1.45}
+#tip .tb{font-weight:650;color:#fff;font-size:11px;margin-bottom:2px;word-break:break-all}
+#tip .tm{color:var(--mut);margin-top:2px}
+@media (max-width:980px){
+ body{overflow:auto}
+ .app{height:auto;min-height:100vh}
+ main{flex-direction:column}
+ #boardWrap{flex:none;max-height:68vh;min-height:360px}
+ aside{width:auto;border-left:0;border-top:1px solid var(--line)}
+ .pane{max-height:none;overflow:visible}
+ .hint{display:none}
+}
+@media (max-width:560px){
+ .repo{max-width:160px}
+ .search input{width:142px}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .igrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><span class="logo">ripwire-board</span><span class="repo" title="__NAME__">__NAME__</span></div>
+    <span class="hmeta" id="hmeta"></span>
+    <span class="sp"></span>
+    <div class="controls">
+      <span class="search"><input id="search" type="search" placeholder="Filter files…" aria-label="Filter files by path or layer" autocomplete="off"><kbd>/</kbd></span>
+      <span class="seg" role="group" aria-label="File scope"><button type="button" data-scope="code" class="on">Code</button><button type="button" data-scope="all">All</button></span>
+      <label class="ctl">Wires <select id="wires"><option value="focus">Focus</option><option value="all">All</option><option value="off">Off</option></select></label>
+      <label class="ctl">Height <select id="height">
+        <option value="loc">Lines of code</option><option value="sym">Symbols</option><option value="cx">Complexity (cx)</option>
+        <option value="churn">Churn</option><option value="fout">Fan-out (cc)</option><option value="fin">Fan-in (cc)</option>
+      </select></label>
+      <label class="ctl">Color <select id="color">
+        <option value="conf">Conformance</option><option value="loc">Lines of code</option><option value="sym">Symbols</option>
+        <option value="cx">Complexity (cx)</option><option value="churn">Churn</option><option value="fout">Fan-out (cc)</option><option value="fin">Fan-in (cc)</option>
+      </select></label>
+      <button type="button" class="btn" id="export" title="Download the resolved model as JSON">Export JSON</button>
+    </div>
+  </header>
+  <div id="chips" class="chips" aria-live="polite"></div>
+  <main>
+    <div id="boardWrap"><canvas id="board" tabindex="0" role="img" aria-label="Architecture board"></canvas></div>
+    <aside>
+      <div class="tabs" role="tablist" aria-label="Board views">
+        <button type="button" role="tab" data-tab="overview" aria-selected="true" class="on">Overview</button>
+        <button type="button" role="tab" data-tab="deviations" aria-selected="false">Deviations <span class="tabn" id="tabDevBadge" title="new violations"></span></button>
+        <button type="button" role="tab" data-tab="inspect" aria-selected="false">Inspect</button>
+        <button type="button" role="tab" data-tab="modules" aria-selected="false">Modules</button>
+      </div>
+      <section id="pane-overview" class="pane on" role="tabpanel" aria-label="Overview"></section>
+      <section id="pane-deviations" class="pane" role="tabpanel" aria-label="Deviations">
+        <div class="devbar" id="devbar"></div>
+        <input class="devsearch" id="devq" type="search" placeholder="Filter deviations by file, rule, symbol…" aria-label="Filter deviations" autocomplete="off">
+        <div id="devlist"></div>
+      </section>
+      <section id="pane-inspect" class="pane" role="tabpanel" aria-label="Inspect"></section>
+      <section id="pane-modules" class="pane" role="tabpanel" aria-label="Modules"></section>
+    </aside>
+  </main>
+  <footer id="legend"></footer>
+</div>
+<div id="tip" role="tooltip"></div>
+<script>
+const D = __DATA__;
+const FILES = D.files, EDGES = D.edges, TOT = D.totals, META = D.meta, HAS_RULES = D.hasRules;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n || 0).toLocaleString('en-US');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const layerLabel = n => n === '(unplaced)' ? 'Off the map' : n;
+const short = (p, n) => { p = String(p || ''); return p.length > n ? p.slice(0, Math.max(0, n - 11)) + '…' + p.slice(-9) : p; };
+const STATUS = {
+  ok:    {label: HAS_RULES ? 'Follows rules' : 'Lint-clean', color: '#69ad6f'},
+  warn:  {label: 'Has warnings', color: '#dfc05b'},
+  err:   {label: 'Has errors', color: '#e36767'},
+  exc:   {label: 'Exception', color: '#a883df'},
+  offmap:{label: 'Off the map', color: '#6f7d8e'}
+};
+const STATE = {
+  height: 'loc', color: 'conf', wires: 'focus', scope: 'code',
+  layerFocus: null, search: '', tab: 'overview', sel: null, hover: null, hist: [],
+  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: ''
+};
+
+const BY_PATH = new Map();
+const OUT = [], IN = [];
+for (let i = 0; i < FILES.length; i++) { BY_PATH.set(FILES[i].p, i); OUT.push([]); IN.push([]); }
+function edgeTargets(e) { return (e.tp && e.tp.length) ? e.tp : [e.t]; }
+function edgeTouches(e, i) { return e.f === i || e.t === i || (e.tp && e.tp.includes(i)); }
+for (const e of EDGES) { OUT[e.f].push(e); for (const ti of edgeTargets(e)) IN[ti].push(e); }
+const EDGE_PRI = {offmap: 0, intra: 1, allowed: 2, exc: 3, forbidden: 4};
+const EDGES_SORTED = [...EDGES].sort((a, b) => (EDGE_PRI[a.st] ?? 9) - (EDGE_PRI[b.st] ?? 9));
+const WARN_BY_FILE = new Map();
+const WARN_RULES = new Map();
+for (const w of D.deviations.warnings) {
+  if (!WARN_BY_FILE.has(w.f)) WARN_BY_FILE.set(w.f, []);
+  WARN_BY_FILE.get(w.f).push(w);
+  WARN_RULES.set(w.rule, (WARN_RULES.get(w.rule) || 0) + 1);
+}
+const WARN_FILES = WARN_BY_FILE.size;
+const LAYER_BY_NAME = new Map(D.layers.map(l => [l.name, l]));
+
+// ------------------------------------------------------------ canvas / layout
+const CELL_W = 30, CELL_H = 36, BLD_W = 19, HEAD_H = 46, DIST_PAD = 10, GAP = 12, PAD = 12;
+let canvas = null, ctx = null, layout = null, scopeIdx = [];
+let drawRaf = 0, resizeRaf = 0;
+const maxCache = {};
+const PIXEL_CAP = 42e6;
+
+function refreshScope() {
+  scopeIdx = [];
+  for (let i = 0; i < FILES.length; i++)
+    if (STATE.scope === 'all' || FILES[i].code) scopeIdx.push(i);
+  for (const k of ['loc', 'sym', 'cx', 'churn', 'fout', 'fin']) {
+    let m = 0;
+    for (const i of scopeIdx) m = Math.max(m, FILES[i][k] || 0);
+    maxCache[k] = m || 1;
+  }
+  buildLayout();
+  updateCanvasAria();
+}
+
+function matchesQuery(i) {
+  const q = STATE.search.trim().toLowerCase();
+  if (!q) return true;
+  const f = FILES[i];
+  return f.p.toLowerCase().includes(q) || layerLabel(f.layer).toLowerCase().includes(q);
+}
+
+function layerVisStats(files) {
+  let loc = 0, err = 0, warn = 0, exc = 0;
+  for (const i of files) {
+    const f = FILES[i];
+    loc += f.loc; err += f.errCount; warn += f.warnCount; exc += f.excCount;
+  }
+  const st = LAYER_BY_NAME.get(FILES[files[0]].layer);
+  return {loc, err, warn, exc, I: st ? st.I : null};
+}
+
+function buildLayout() {
+  if (!canvas) return;
+  const avail = Math.max(300, Math.floor($('boardWrap').clientWidth || 900));
+  const groups = [];
+  for (const name of D.layerOrder) {
+    const fs = scopeIdx.filter(i => FILES[i].layer === name);
+    if (fs.length) groups.push({name, files: fs});
+  }
+  const pri = {err: 0, exc: 1, warn: 2, ok: 3, offmap: 4};
+  for (const g of groups) {
+    g.files.sort((a, b) => {
+      const d = (pri[FILES[a].status] ?? 9) - (pri[FILES[b].status] ?? 9);
+      return d || FILES[a].p.localeCompare(FILES[b].p);
+    });
+  }
+  const maxCols = avail < 520 ? 10 : (avail < 760 ? 14 : 18);
+  const pos = new Map();
+  const dists = [];
+  let x = PAD, y = PAD, rowH = 0;
+  for (const g of groups) {
+    const n = g.files.length;
+    let cols = Math.min(maxCols, Math.max(3, Math.ceil(Math.sqrt(n * 1.8))));
+    cols = Math.max(1, Math.min(cols, n));
+    const rows = Math.ceil(n / cols);
+    const w = Math.max(178, (cols - 1) * CELL_W + BLD_W + DIST_PAD * 2 + 12);
+    const h = HEAD_H + rows * CELL_H + DIST_PAD;
+    if (x > PAD && x + w > avail - PAD) { x = PAD; y += rowH + GAP; rowH = 0; }
+    const d = {
+      name: g.name, files: g.files, x, y, w, h, cols, rows,
+      gridX: x + DIST_PAD, gridY: y + HEAD_H,
+      ...layerVisStats(g.files)
+    };
+    dists.push(d);
+    g.files.forEach((fi, k) => {
+      const col = k % cols, row = Math.floor(k / cols);
+      pos.set(fi, {d, x: d.gridX + col * CELL_W, base: d.gridY + row * CELL_H + CELL_H - 6});
+    });
+    x += w + GAP;
+    rowH = Math.max(rowH, h);
+  }
+  const w = avail;
+  const h = Math.max(150, y + rowH + PAD);
+  layout = {w, h, dists, pos};
+}
+
+function heightOf(i) {
+  const k = STATE.height;
+  const val = Math.max(0, FILES[i][k] || 0);
+  if (!val) return 3;
+  return 3 + 26 * Math.min(1, Math.sqrt(val / maxCache[k]));
+}
+
+function heatColor(t) {
+  const stops = [[77, 143, 165], [211, 184, 92], [224, 108, 96]];
+  const x = clamp(t, 0, 1) * 2;
+  const [a, b, f] = x <= 1 ? [stops[0], stops[1], x] : [stops[1], stops[2], x - 1];
+  const c = a.map((v, k) => Math.round(v + (b[k] - v) * f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+function colorOf(i) {
+  const f = FILES[i];
+  if (STATE.color === 'conf') return STATUS[f.status].color;
+  const val = Math.max(0, f[STATE.color] || 0);
+  return heatColor(Math.sqrt(val / maxCache[STATE.color]));
+}
+
+function fitText(text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t + '…';
+}
+function rr(x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad); ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function neighborSet(i) {
+  const s = new Set();
+  for (const e of OUT[i]) for (const t of edgeTargets(e)) s.add(t);
+  for (const e of IN[i]) { s.add(e.f); for (const t of edgeTargets(e)) s.add(t); }
+  return s;
+}
+
+function draw() {
+  if (!layout || !ctx) return;
+  const W = layout.w, H = layout.h;
+  let scale = Math.min(2, window.devicePixelRatio || 1);
+  if (W * H * scale * scale > PIXEL_CAP) scale = Math.max(0.6, Math.sqrt(PIXEL_CAP / (W * H)));
+  const pw = Math.max(1, Math.round(W * scale)), ph = Math.max(1, Math.round(H * scale));
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0f171d';
+  ctx.fillRect(0, 0, W, H);
+
+  const q = STATE.search.trim().toLowerCase();
+  const sel = STATE.sel, hov = STATE.hover, focus = STATE.layerFocus;
+  const selNeighbors = sel != null ? neighborSet(sel) : null;
+  const dimFile = i => {
+    let d = 1;
+    if (focus && FILES[i].layer !== focus) d *= 0.24;
+    if (q && !matchesQuery(i)) d *= 0.15;
+    if (sel != null && i !== sel && !selNeighbors.has(i)) d *= 0.46;
+    return d;
+  };
+
+  // district cards
+  for (const d of layout.dists) {
+    const dim = (focus && d.name !== focus) ? 0.28 : 1;
+    const offmap = d.name === '(unplaced)';
+    ctx.save();
+    ctx.globalAlpha = dim;
+    rr(d.x, d.y, d.w, d.h, 9);
+    ctx.fillStyle = offmap ? '#111920' : '#15212a';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = offmap ? '#293641' : '#2a3d49';
+    ctx.setLineDash(offmap ? [4, 3] : []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'right';
+    ctx.font = '10px system-ui,-apple-system,"Segoe UI",sans-serif';
+    const bits = [];
+    if (d.err) bits.push({t: d.err + ' err', c: '#ff9b9b'});
+    if (d.exc) bits.push({t: d.exc + ' exc', c: '#c9adee'});
+    if (d.warn) bits.push({t: d.warn + ' warn', c: '#e9cf7e'});
+    let bx = d.x + d.w - DIST_PAD;
+    for (let bi = bits.length - 1; bi >= 0; bi--) {
+      const b = bits[bi];
+      const tw = ctx.measureText(b.t).width;
+      ctx.fillStyle = b.c;
+      ctx.fillText(b.t, bx, d.y + 17);
+      bx -= tw + 9;
+    }
+    ctx.textAlign = 'left';
+    ctx.font = '600 12px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.fillStyle = offmap ? '#9fadbb' : '#e3eef6';
+    ctx.fillText(fitText(layerLabel(d.name), Math.max(20, bx - (d.x + DIST_PAD) - 4)), d.x + DIST_PAD, d.y + 17);
+    ctx.font = '10px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.fillStyle = '#95a9b9';
+    let meta = `${d.files.length} file${d.files.length === 1 ? '' : 's'} · ${fmt(d.loc)} LOC`;
+    if (HAS_RULES && d.I != null) meta += ` · I ${d.I.toFixed(2)}`;
+    ctx.fillText(fitText(meta, d.w - DIST_PAD * 2), d.x + DIST_PAD, d.y + 32);
+    ctx.restore();
+  }
+
+  // wires (behind buildings)
+  const pt = i => {
+    const p = layout.pos.get(i);
+    const h = heightOf(i);
+    return [p.x + BLD_W / 2, p.base - Math.max(5, h * 0.55)];
+  };
+  const ptTarget = e => {
+    const ts = edgeTargets(e);
+    if (ts.length <= 1) return pt(ts[0] ?? e.t);
+    let sx = 0, sy = 0, n = 0;
+    for (const ti of ts) { const [x, y] = pt(ti); sx += x; sy += y; n++; }
+    return [sx / n, sy / n];
+  };
+  ctx.lineCap = 'round';
+  for (const e of EDGES_SORTED) {
+    const sf = FILES[e.f], tf = FILES[e.t];
+    if (STATE.scope !== 'all' && (!sf.code || !tf.code)) continue;
+    const incidentSel = sel != null && edgeTouches(e, sel);
+    const incidentHov = hov != null && edgeTouches(e, hov);
+    const layerIncident = !!focus && (sf.layer === focus || tf.layer === focus);
+    const dev = e.st === 'forbidden' || e.st === 'exc';
+    let show = false, alpha = 0, width = 1, dash = null;
+    if (STATE.wires === 'off') {
+      show = false;
+    } else if (STATE.wires === 'focus') {
+      if (dev) {
+        show = true;
+        alpha = e.st === 'forbidden' ? 0.86 : 0.70;
+        width = e.st === 'forbidden' ? 1.7 : 1.4;
+        dash = e.st === 'exc' ? [4, 3] : null;
+      } else if (incidentSel) {
+        show = true; alpha = 0.95; width = 1.4;
+      } else if (incidentHov) {
+        show = true; alpha = 0.72; width = 1.2;
+      } else if (layerIncident) {
+        show = true; alpha = 0.34; width = 1;
+      }
+    } else {
+      show = true;
+      if (e.st === 'forbidden') { alpha = 0.86; width = 1.8; }
+      else if (e.st === 'exc') { alpha = 0.66; width = 1.4; dash = [4, 3]; }
+      else if (e.st === 'offmap') { alpha = 0.10; width = 0.8; dash = [2, 4]; }
+      else if (e.st === 'intra') { alpha = 0.10; width = 0.8; }
+      else { alpha = 0.20; width = 1; }
+      if (incidentSel || incidentHov) { alpha = Math.max(alpha, 0.9); width = Math.max(width, 1.5); dash = null; }
+      if (focus && !layerIncident && !incidentSel && !incidentHov) alpha = Math.min(alpha, 0.06);
+    }
+    if (!show) continue;
+    if (focus && !layerIncident && !incidentSel && !incidentHov) alpha *= 0.25;
+    if (q && !matchesQuery(e.f) && !edgeTargets(e).some(matchesQuery)) alpha *= 0.15;
+    if (alpha < 0.015) continue;
+    const [x1, y1] = pt(e.f), [x2, y2] = ptTarget(e);
+    if (![x1, y1, x2, y2].every(Number.isFinite)) continue;
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2 - Math.min(34, len * 0.12);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = e.st === 'forbidden' ? '#ff6f6f' : e.st === 'exc' ? '#b08ae6' : e.st === 'offmap' ? '#7f8b99' : '#4fb8ac';
+    ctx.lineWidth = width;
+    if (dash) ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(mx, my, x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // buildings
+  for (const d of layout.dists) {
+    for (const fi of d.files) {
+      const f = FILES[fi];
+      const p = layout.pos.get(fi);
+      if (!p) continue;
+      const dim = dimFile(fi);
+      if (dim <= 0.02) continue;
+      const h = heightOf(fi), col = colorOf(fi);
+      const x = p.x + (CELL_W - BLD_W) / 2, y = p.base - h, w = BLD_W;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.04, dim);
+      ctx.fillStyle = col;
+      rr(x, y, w, h, 2);
+      ctx.fill();
+      if (STATE.color !== 'conf') {
+        const st = STATUS[f.status];
+        ctx.strokeStyle = st.color;
+        if (f.status === 'err' || f.status === 'exc' || f.status === 'warn') {
+          ctx.lineWidth = 1.5;
+          rr(x - 0.5, y - 0.5, w + 1, h + 1, 2);
+        } else {
+          ctx.lineWidth = 0.7;
+          rr(x, y, w, h, 2);
+        }
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = Math.max(0.03, dim * 0.35);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + 1, y + 1, w - 2, 1);
+        ctx.globalAlpha = Math.max(0.04, dim);
+      }
+      if (f.status === 'err' || f.status === 'exc' || f.status === 'warn') {
+        ctx.fillStyle = f.status === 'err' ? '#ffd2d2' : f.status === 'exc' ? '#eadfff' : '#fff0c2';
+        ctx.beginPath();
+        ctx.arc(x + w - 3, y + 3, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (fi === sel) {
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = '#7bd6cb';
+        ctx.lineWidth = 3;
+        rr(x - 2.5, y - 2.5, w + 5, h + 5, 3);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        rr(x - 2, y - 2, w + 4, h + 4, 3);
+        ctx.stroke();
+      } else if (fi === hov) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#e2f4f2';
+        ctx.lineWidth = 1.2;
+        rr(x - 1.5, y - 1.5, w + 3, h + 3, 3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  if (!scopeIdx.length) {
+    ctx.fillStyle = '#8fa4b4';
+    ctx.font = '13px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('No files match this scope.', PAD + 4, PAD + 22);
+  }
+}
+
+function scheduleDraw() {
+  if (drawRaf) return;
+  drawRaf = requestAnimationFrame(() => { drawRaf = 0; draw(); });
+}
+function updateCanvasAria() {
+  if (!canvas) return;
+  canvas.setAttribute('aria-label', `Architecture board: ${scopeIdx.length} files in ${layout ? layout.dists.length : 0} districts; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
+}
+
+function hitTest(ev) {
+  if (!layout) return null;
+  const rect = canvas.getBoundingClientRect();
+  const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+  for (const d of layout.dists) {
+    if (x < d.x || x > d.x + d.w || y < d.y || y > d.y + d.h) continue;
+    if (y < d.gridY - 2) return {kind: 'district', d};
+    for (const fi of d.files) {
+      const p = layout.pos.get(fi), h = heightOf(fi);
+      const bx = p.x + (CELL_W - BLD_W) / 2, by = p.base - h;
+      if (x >= bx - 5 && x <= bx + BLD_W + 5 && y >= Math.min(by - 4, p.base - 14) && y <= p.base + 2)
+        return {kind: 'file', fi, d};
+    }
+    return {kind: 'district', d};
+  }
+  return {kind: 'empty'};
+}
+
+function showTip(ev, i) {
+  const f = FILES[i], st = STATUS[f.status];
+  const bits = [];
+  if (f.errCount) bits.push(`<span style="color:#ff9b9b">${f.errCount} forbidden</span>`);
+  if (f.excCount) bits.push(`<span style="color:#c9adee">${f.excCount} baselined</span>`);
+  if (f.warnCount) bits.push(`<span style="color:#ecd17e">${f.warnCount} warning${f.warnCount === 1 ? '' : 's'}</span>`);
+  const tip = $('tip');
+  tip.innerHTML = `<div class="tb">${esc(f.p)}</div>
+    <div class="tm" style="margin-top:0"><span style="color:${st.color}">●</span> ${esc(st.label)} · ${esc(layerLabel(f.layer))}</div>
+    <div class="tm">${fmt(f.loc)} LOC · ${fmt(f.sym)} symbols · CX ${fmt(f.cx)} · churn ${fmt(f.churn)}</div>
+    <div class="tm">imports ${OUT[i].length} · importers ${IN[i].length}${bits.length ? '<br>' + bits.join(' · ') : ''}</div>`;
+  tip.style.display = 'block';
+  const pad = 12, tw = tip.offsetWidth || 300, th = tip.offsetHeight || 100;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + tw > window.innerWidth - 6) x = ev.clientX - tw - pad;
+  if (y + th > window.innerHeight - 6) y = ev.clientY - th - pad;
+  tip.style.left = Math.max(6, x) + 'px';
+  tip.style.top = Math.max(6, y) + 'px';
+}
+function hideTip() { $('tip').style.display = 'none'; }
+
+// ------------------------------------------------------------ header / chips / tabs / legend
+function updateHeader() {
+  $('hmeta').textContent = `${fmt(TOT.files)} indexed · ${fmt(TOT.codeFiles)} code · ${fmt(TOT.loc)} LOC`;
+}
+function renderChips() {
+  const chips = [];
+  chips.push(`<span class="chip" title="Docs/config/assets stay in the model; Code only hides them on the board">Scope <b>${STATE.scope === 'all' ? 'All' : 'Code'}</b> · ${scopeIdx.length}/${FILES.length} files</span>`);
+  if (STATE.layerFocus)
+    chips.push(`<span class="chip">Layer <b>${esc(layerLabel(STATE.layerFocus))}</b><button type="button" data-act="clear-layer" aria-label="Clear layer focus">✕</button></span>`);
+  if (STATE.search.trim()) {
+    const n = scopeIdx.filter(matchesQuery).length;
+    chips.push(`<span class="chip">Search “${esc(STATE.search.trim())}” · <b>${n}</b> match${n === 1 ? '' : 'es'}<button type="button" data-act="clear-search" aria-label="Clear search">✕</button></span>`);
+  }
+  if (STATE.sel != null)
+    chips.push(`<span class="chip">Selected <span class="mono">${esc(short(FILES[STATE.sel].p, 34))}</span></span>`);
+  const el = $('chips');
+  el.classList.toggle('on', chips.length > 0);
+  el.innerHTML = chips.join('');
+}
+function renderTabs() {
+  document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
+    const on = b.dataset.tab === STATE.tab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + STATE.tab));
+  const badge = $('tabDevBadge');
+  badge.textContent = fmt(TOT.errors);
+  badge.style.display = TOT.errors ? '' : 'none';
+}
+function renderLegend() {
+  const hs = [...$('height').options].find(o => o.value === STATE.height)?.text || STATE.height;
+  const cs = [...$('color').options].find(o => o.value === STATE.color)?.text || STATE.color;
+  const okLabel = HAS_RULES ? 'Follows rules' : 'Lint-clean';
+  $('legend').innerHTML = `
+    <span class="leg"><i class="sw" style="background:${STATUS.ok.color}"></i>${okLabel}</span>
+    <span class="leg"><i class="sw" style="background:${STATUS.warn.color}"></i>Has warnings</span>
+    <span class="leg"><i class="sw" style="background:${STATUS.err.color}"></i>Has errors</span>
+    <span class="leg"><i class="sw" style="background:${STATUS.exc.color}"></i>Exception</span>
+    <span class="leg"><i class="sw" style="background:${STATUS.offmap.color}"></i>Off the map</span>
+    ${STATE.color !== 'conf' ? `<span class="sep">|</span><span class="leg" title="Heat scale for the selected Color metric; borders and dots still encode status"><i class="ln" style="width:34px;height:5px;border-radius:2px;background:linear-gradient(90deg,rgb(77,143,165),rgb(211,184,92),rgb(224,108,96))"></i>low → high (border = status)</span>` : ''}
+    <span class="sep">|</span>
+    <span class="leg"><i class="ln" style="background:#4fb8ac"></i>allowed</span>
+    <span class="leg"><i class="ln" style="background:#ff6f6f"></i>forbidden</span>
+    <span class="leg"><i class="ln" style="background:#b08ae6"></i>baselined</span>
+    <span class="leg"><i class="ln" style="background:#7f8b99"></i>off map</span>
+    <span class="sep">|</span>
+    <span class="hint">Height = <b>${esc(hs)}</b> · Color = <b>${esc(cs)}</b> · Click building to inspect · district header to focus · <kbd>/</kbd> search</span>`;
+}
+
+// ------------------------------------------------------------ overview
+function layersTableHTML() {
+  const rows = D.layers.map(l => {
+    const on = STATE.layerFocus === l.name ? ' class="on"' : '';
+    const I = l.I == null ? '–' : l.I.toFixed(2);
+    const err = l.err ? `<span class="num-err">${fmt(l.err)}</span>` : '<span class="num-mut">–</span>';
+    const warn = l.warn ? `<span class="num-warn">${fmt(l.warn)}</span>` : '<span class="num-mut">–</span>';
+    return `<tr data-act="layer" data-layer="${esc(l.name)}" tabindex="0"${on} title="Click to focus layer · Ca ${l.ca} / Ce ${l.ce} · ${l.exc} exceptions">
+      <td class="name">${esc(layerLabel(l.name))}</td>
+      <td>${fmt(l.files)}</td><td>${fmt(l.loc)}</td><td>${fmt(l.cx)}</td>
+      <td title="I = Ce/(Ca+Ce) on the layer graph; Ca=${l.ca}, Ce=${l.ce}">${I}</td>
+      <td>${err}</td><td>${warn}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="tableWrap"><table>
+    <thead><tr><th>Module</th><th title="Indexed files (all); the Code board may show fewer">Files</th><th>LOC</th><th>CX</th><th title="Instability I = Ce/(Ca+Ce)">I</th><th>Err</th><th>Warn</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+function limitsHTML() {
+  const m = META, a = m.arch || {}, dm = m.deps || {}, h = dm.health || {}, lm = m.lint || {};
+  const ls = D.langStats;
+  const gr = m.graph || {}, gom = gr.omitted || {}, gmetrics = a.metrics || {};
+  const omittedTxt = Object.keys(gom).map(k => `${esc(k)}=${fmt(gom[k])}`).join(', ');
+  const graphLine = gr.source === 'none'
+    ? 'Graph edges: unavailable — ripwire --dump-graph --role=import requires ripwire >=0.7.2; non-Go edges are missing. Run `bb ripwire doctor` and install a supported ripwire.'
+    : `Graph edges: ${esc(gr.source)} (${esc(gr.schema || 'schema?')}${gr.schemaVersion ? ' v' + esc(gr.schemaVersion) : ''}) — ${fmt(gr.edges)} edges / ${fmt(gr.nodes)} nodes; ${fmt(gr.usedEdges)} led to board wires. ripwire languages fileEdges: ${(gr.languages || []).map(l => `${esc(l.lang)}=${esc(l.fileEdges)}`).join(', ') || 'none'}.${omittedTxt ? ` Omitted by ripwire: ${omittedTxt}.` : ''}`;
+  const langLine = k => `${fmt(ls[k].files)} files / ${fmt(ls[k].edges)} edges / ${fmt(ls[k].unresolved)} unresolved / ${fmt(ls[k].external)} external`;
+  const noEdges = dm.no_file_edges ? `ripwire reports no_file_edges=${esc(dm.no_file_edges)}${dm.unmeasured_files ? ` (${esc(dm.unmeasured_files)} unmeasured files)` : ''}. ` : '';
+  const gm = m.go || {};
+  const goNote = gm.method === 'go list'
+    ? `Resolved with the Go toolchain: go list -e -json ./... in ${fmt(gm.modules || 0)} module${gm.modules === 1 ? '' : 's'} (${fmt(gm.localPackages || 0)} local packages). go list supplies build-tag/GOOS/GOARCH/cgo file sets, workspace/replace/vendor-aware imports and authoritative package imports; one edge per (importing file, imported package), tests included as importers, drawn to the target package's centroid. Fallback if go list is unavailable: ripwire --dump-graph Go edges (package-expanded to every file in the target package). Not modeled: implicit same-package coupling, reflection/linkname/plugin loading, generated files absent from the export.${gm.inferred ? ` ${fmt(gm.inferred)} edge${gm.inferred === 1 ? '' : 's'} attributed from go list's package import set (lightweight parser missed the directive).` : ''}${gm.mixedLayers ? ` ${fmt(gm.mixedLayers)} package${gm.mixedLayers === 1 ? '' : 's'} mix layer labels across files; the majority layer is used.` : ''}${gm.missingFiles ? ` ${fmt(gm.missingFiles)} go list file${gm.missingFiles === 1 ? '' : 's'} missing from the export.` : ''}`
+    : (gm.method || '').includes('dump-graph')
+      ? `go list unavailable (${esc(gm.reason || 'go failed')}); fell back to ripwire --dump-graph Go edges, which expand a package import to every file in the target package and may include test files. Counts can exceed file-to-file imports; gate Go with go list when the toolchain is available.`
+    : 'No Go edges resolved' + (gm.reason ? ` (${esc(gm.reason)})` : '') + '.';
+  const pathRules = +(a.pathRules || 0);
+  const rawViol = +(a.violations || 0);
+  const local = +(m.localForbidden || 0);
+  return `<details class="limits"><summary>Method, definitions &amp; limits</summary><div class="limitsBody">
+    <h4>Reading the numbers</h4>
+    <ul>
+      <li><b>Conformity ${TOT.score == null ? 'n/a' : TOT.score + '%'}</b> — ${esc(TOT.scoreBasis)}. Baselined exceptions are accepted; lint warnings do not change conformity; off-map files are excluded.</li>
+      <li><b>Errors ${fmt(TOT.errors)}</b> — ${fmt(rawViol)} ripwire --arch new violation row${rawViol === 1 ? '' : 's'}${local ? ` + ${fmt(local)} locally detected forbidden edges` : ''}. A file pair hit by several import directives is one wire, but keeps one violation row per directive, as ripwire reports. Go rows are folded to one per (importing file, imported package); ripwire's own --arch expands a Go package import to every file in the target package.</li>
+      <li><b>Exceptions ${fmt(TOT.exceptions)}</b> — baselined violation rows (${esc(a.baselined || '0')} in the --arch header).</li>
+      <li><b>Warnings ${fmt(TOT.warnings)}</b> — ${esc(lm.findings || TOT.warnings)} ripwire --lint finding${String(lm.findings || TOT.warnings) === '1' ? '' : 's'} across ${fmt(WARN_FILES)} files; naming lint is advisory, not architecture.</li>
+      <li><b>Off the map ${fmt(TOT.offmap)}</b> — ${fmt(TOT.offmapCode)} code + ${fmt(TOT.offmapOther)} docs/assets matching no declared layer; excluded from conformity.</li>
+      <li><b>Divergences</b> = distinct layer pairs with new forbidden imports; <b>Absences</b> = declared allow pairs with no resolved edge; <b>Convergences</b> = distinct layer pairs joined by allowed edges (including pairs allowed by default).</li>
+      <li><b>Module I</b> = Ce/(Ca+Ce) over the layer dependency graph (0 stable provider → 1 unstable consumer; – when isolated). This is layer-level, not ripwire's per-directory metrics.</li>
+      <li><b>Edges / wires</b> are resolved file pairs, except Go where an edge is importing file → imported package (drawn to the package's centroid and counted once per import). Status comes from ripwire --arch when present; otherwise rules apply (deny wins; an allow list is a per-source whitelist; same-layer imports are intra).</li>
+      <li><b>Graph source</b> — ${graphLine}</li>
+      <li><b>ripwire module metrics</b> — ${Object.keys(gmetrics).length ? `propagation_cost=${esc(gmetrics.propagation_cost ?? 'n/a')} · typed_modules=${esc(gmetrics.typed_modules ?? '0')}/${esc(gmetrics.modules ?? '0')} · zone pain/useless/ok/na/unknown=${esc(gmetrics.zone_pain ?? '0')}/${esc(gmetrics.zone_useless ?? '0')}/${esc(gmetrics.zone_ok ?? '0')}/${esc(gmetrics.zone_na ?? '0')}/${esc(gmetrics.zone_unknown ?? '0')}${gmetrics.masked_files ? ` · masked_files=${esc(gmetrics.masked_files)}` : ''}. Per-module Martin metrics come from ripwire --arch (not recomputed for layer districts).${(a.pain || []).length ? ` Top ripwire zone=pain/useless modules: ${(a.pain || []).map(p => `${esc(p.path)} (${esc(p.zone)}, Ca ${fmt(p.ca)}, Ce ${fmt(p.ce)}, I ${esc(p.I)})`).join('; ')}.` : ''}` : 'not reported by this ripwire --arch.'}</li>
+    </ul>
+    <h4>Layer assignment</h4>
+    <ul>
+      <li>Rules are matched in declaration order as root-relative substrings; first match wins. Off-map = no match.</li>
+      ${!HAS_RULES ? '<li>No rules file: districts are top-level folders and architecture rules were not evaluated.</li>' : ''}
+      ${pathRules ? `<li>${pathRules} regex path-rule${pathRules === 1 ? '' : 's'} reported by --arch not reproduced for layer labels; violations still come from ripwire.</li>` : ''}
+    </ul>
+    <h4>Import resolution</h4>
+    <ul>
+      ${gr.source !== 'none'
+        ? `<li><b>TS/JS/Rust/Python (and other indexed languages)</b> — ${langLine('ts')}. ripwire --dump-graph --role=import is the edge authority for all non-Go languages; the plugin parses no source imports for edges. External/unresolved counters for TS/JS, Python and Rust are heuristics from raw --deps specifiers (tsconfig alias prefixes and project modules recognized); non-Go edges carry no specifier labels.</li>`
+        : `<li><b>TS / JS</b> — ${langLine('ts')}. Relative imports, .js→.ts/.tsx, index files, tsconfig/jsconfig paths (${m.tsConfig.aliases} alias prefixes), baseUrl and local extends chains. External/node_modules not resolved; package.json exports/imports and dynamic imports are not modeled.${m.tsConfig.baseUrl != null ? ` baseUrl=${esc(m.tsConfig.baseUrl || '.')}.` : ''}</li>
+      <li><b>Python</b> — ${langLine('py')}. Parsed with ast: absolute/relative imports, packages/__init__.py, namespace packages, from-import submodules; roots tried per file: its directory, repo root, src/, lib/. Dynamic imports and installed packages are external.</li>`}
+      <li><b>Go</b> — ${langLine('go')}. ${noEdges}${goNote}</li>
+      ${gr.source === 'none' ? `<li><b>Rust</b> — ${langLine('rust')}. Uses ripwire's raw mod:/use specifiers resolved through Cargo.toml crate roots: mod child files, crate::, self::, super::, and bare paths only for edition-2015 crates. External crates, macros, include! and inline-module edge cases are not modeled.</li>` : ''}
+      ${m.unsupportedDirectives ? `<li>${fmt(m.unsupportedDirectives)} raw directive${m.unsupportedDirectives === 1 ? '' : 's'} in other languages not resolved (not counted in unresolved).</li>` : ''}
+      ${m.outsideExport ? `<li>${fmt(m.outsideExport)} referenced file${m.outsideExport === 1 ? '' : 's'} outside the --export=cc export were ignored.</li>` : ''}
+      <li><b>Data gaps</b>: ${fmt(TOT.unresolved)} unresolved local/relative specifier${TOT.unresolved === 1 ? '' : 's'}; ${m.archOnlyEdges ? `${fmt(m.archOnlyEdges)} arch edge${m.archOnlyEdges === 1 ? '' : 's'} added without a resolved specifier; ` : ''}${m.lintOutside ? `${fmt(m.lintOutside)} lint rows on files absent from the export; ` : ''}${m.hasLint ? '' : 'lint skipped (--no-lint); '}static imports only, not runtime/dynamic loading.</li>
+      <li><b>Dataset scope</b>: ${fmt(TOT.files)} files indexed (${fmt(TOT.codeFiles)} code). The Code board hides docs/config/assets; switch to All to see them. The Modules table counts all indexed files, not only the visible scope. --deps loaded ${fmt(dm.files || 0)} dependency-bearing files${h.files ? ` (health indexed ${esc(h.files)})` : ''}.</li>
+    </ul>
+  </div></details>`;
+}
+
+function paneOverviewHTML() {
+  const t = TOT;
+  const hasScore = t.score != null;
+  const ringColor = !hasScore ? '#526474' : t.score >= 90 ? '#5fc2b3' : t.score >= 75 ? '#dfc05b' : '#e36767';
+  const av = +(META.arch?.violations || 0), local = +(META.localForbidden || 0);
+  const goRows = +(META.go?.archRows || 0);
+  let errSub = `${fmt(av)} ripwire row${av === 1 ? '' : 's'}`;
+  if (local) errSub += ` · ${local} local`;
+  if (goRows && t.errors) errSub = `${fmt(t.errors)} forbidden import${t.errors === 1 ? '' : 's'}${goRows > t.errors ? ` · ${fmt(goRows)} Go arch rows folded` : ''}`;
+  if (!av && !local) errSub = 'none found';
+  const warnRules = WARN_RULES.size;
+  const extMax = Math.max(1, ...D.externals.map(e => e.count));
+  const extRows = D.externals.map(e => `<div class="extrow"><div class="extwrap">
+      <div class="extname" title="${esc(e.name)}">${esc(e.name)}</div>
+      <div class="bar"><i style="width:${Math.max(2, Math.round(e.count / extMax * 100))}%"></i></div>
+    </div><span class="extn">${fmt(e.count)}</span></div>`).join('');
+  return `
+  <div class="scoreRow">
+    <div class="ring" style="--p:${hasScore ? t.score : 0};--rc:${ringColor}"><div class="ringIn"${hasScore ? '' : ' style="font-size:14px;color:var(--mut)"'}>${hasScore ? t.score + '%' : 'n/a'}</div></div>
+    <div class="scoreMeta">
+      <div class="k">${HAS_RULES ? 'Rule conformity' : hasScore ? 'Lint-clean code' : 'Not evaluated'}</div>
+      <div class="v">${esc(t.scoreBasis)}</div>
+      <div class="v">${HAS_RULES ? 'baselined exceptions accepted · warnings excluded' : 'no rules file: architecture rules not evaluated'}</div>
+    </div>
+  </div>
+  <div class="cards">
+    <div class="stat"><div class="v" style="color:#ff8c8c">${fmt(t.errors)}</div><div class="l">Errors</div><div class="s">${esc(errSub)}</div></div>
+    <div class="stat"><div class="v" style="color:#e8cf7e">${fmt(t.warnings)}</div><div class="l">Warnings</div><div class="s">${fmt(WARN_FILES)} files · ${fmt(warnRules)} rules</div></div>
+    <div class="stat"><div class="v" style="color:#c2a3ef">${fmt(t.exceptions)}</div><div class="l">Exceptions</div><div class="s">baselined rows</div></div>
+    <div class="stat"><div class="v" style="color:#aebbc8">${fmt(t.offmap)}</div><div class="l">Off the map</div><div class="s">${fmt(t.offmapCode)} code · ${fmt(t.offmapOther)} other</div></div>
+  </div>
+  <h2>Divergences / absences / convergences</h2>
+  <div class="cards3">
+    <div class="stat"><div class="v">${fmt(t.divergences)}</div><div class="l">Divergences</div><div class="s">layer pairs with new forbidden imports</div></div>
+    <div class="stat"><div class="v">${fmt(t.absences)}</div><div class="l">Absences</div><div class="s">allow pairs unused</div></div>
+    <div class="stat"><div class="v">${fmt(t.convergences)}</div><div class="l">Convergences</div><div class="s">allowed layer pairs in use</div></div>
+  </div>
+  <div class="totals">
+    <div class="tot"><div class="v">${fmt(t.files)}</div><div class="l">Files indexed</div></div>
+    <div class="tot"><div class="v">${fmt(t.loc)}</div><div class="l">Lines</div></div>
+    <div class="tot"><div class="v">${fmt(t.symbols)}</div><div class="l">Symbols</div></div>
+    <div class="tot"><div class="v">${fmt(t.cx)}</div><div class="l">Complexity</div></div>
+  </div>
+  <div class="small muted" style="margin-top:5px">${fmt(t.externalTotal)} external specifiers · ${fmt(t.unresolved)} unresolved · ${fmt(t.cycles)} cycles${t.cycles ? ` (${fmt(t.cycleFiles)} files)` : ''}</div>
+  <h2>Modules</h2>
+  ${layersTableHTML()}
+  ${META.arch?.metrics?.propagation_cost != null ? `<div class="small muted" style="margin-top:5px">ripwire module metrics · propagation_cost ${esc(META.arch.metrics.propagation_cost)} · zones pain ${esc(META.arch.metrics.zone_pain ?? '0')} / useless ${esc(META.arch.metrics.zone_useless ?? '0')} / ok ${esc(META.arch.metrics.zone_ok ?? '0')} / na ${esc(META.arch.metrics.zone_na ?? '0')} / unknown ${esc(META.arch.metrics.zone_unknown ?? '0')}${META.arch.metrics.masked_files ? ` · masked ${esc(META.arch.metrics.masked_files)}` : ''}</div>` : ''}
+  <h2>External imports · ${fmt(t.externalTotal)}</h2>
+  ${extRows || '<div class="empty">No external imports recorded.</div>'}
+  ${limitsHTML()}`;
+}
+
+// ------------------------------------------------------------ deviations
+function errorRowHTML(e) {
+  const f = FILES[e.f], t = FILES[e.t];
+  return `<div class="devRow">
+    <button type="button" class="devMain" data-act="sel" data-i="${e.f}" title="${esc(f.p)}">
+      <div class="devPath">${esc(short(f.p, 46))}</div>
+      <div class="devSub"><span class="pill ${e.local ? 'err' : 'err'}">forbidden</span><span>${esc(layerLabel(e.fl))} → ${esc(layerLabel(e.tl))}</span>${e.n > 1 ? `<span class="xn">×${e.n}</span>` : ''}${e.local ? '<span class="pill mut">local rule</span>' : ''}</div>
+    </button>
+    <button type="button" class="tlink" data-act="sel" data-i="${e.t}" title="${esc(e.pn ? `package ${e.pi || e.pn} · ${e.nt} files · representative ${t.p}` : `Select target ${t.p}`)}">→ ${esc(e.pn ? `${short(e.pn, 24)} (${e.nt} files)` : short(t.p, 27))}</button>
+  </div>`;
+}
+function exceptionRowHTML(e) {
+  const f = FILES[e.f], t = FILES[e.t];
+  return `<div class="devRow">
+    <button type="button" class="devMain" data-act="sel" data-i="${e.f}" title="${esc(f.p)}">
+      <div class="devPath">${esc(short(f.p, 46))}</div>
+      <div class="devSub"><span class="pill exc">baselined</span><span>${esc(layerLabel(e.fl))} → ${esc(layerLabel(e.tl))}</span>${e.n > 1 ? `<span class="xn">×${e.n}</span>` : ''}</div>
+    </button>
+    <button type="button" class="tlink" data-act="sel" data-i="${e.t}" title="${esc(e.pn ? `package ${e.pi || e.pn} · ${e.nt} files · representative ${t.p}` : `Select target ${t.p}`)}">→ ${esc(e.pn ? `${short(e.pn, 24)} (${e.nt} files)` : short(t.p, 27))}</button>
+  </div>`;
+}
+function warningRowHTML(w) {
+  return `<div class="devRow"><button type="button" class="devMain" data-act="sel" data-i="${w.f}" title="${esc(FILES[w.f].p)}">
+    <div class="devPath">${esc(short(FILES[w.f].p, 52))}:${w.line}</div>
+    <div class="devSub"><span class="pill warn">${esc(w.rule)}</span>${w.sym ? `<span class="mono">${esc(w.sym)}</span>` : ''}</div>
+  </button></div>`;
+}
+
+function renderDeviations() {
+  const dev = D.deviations;
+  const counts = {
+    all: dev.errors.length + dev.exceptions.length + dev.warnings.length,
+    errors: TOT.errors, exceptions: TOT.exceptions, warnings: TOT.warnings
+  };
+  const f = STATE.devFilter;
+  $('devbar').innerHTML = [
+    ['all', 'All'], ['errors', 'Errors'], ['exceptions', 'Exceptions'], ['warnings', 'Warnings']
+  ].map(([k, label]) => `<button type="button" class="fbtn ${f === k ? 'on' : ''}" data-act="dev-filter" data-filter="${k}">${label} ${fmt(counts[k])}</button>`).join('');
+  const q = STATE.devQuery.trim().toLowerCase();
+  const hit = (...xs) => !q || xs.some(x => String(x ?? '').toLowerCase().includes(q));
+  const parts = [];
+  const limit = Math.max(30, STATE.devLimit);
+
+  if (f === 'all' || f === 'errors') {
+    const rows = dev.errors.filter(e => hit(FILES[e.f].p, FILES[e.t].p, e.fl, e.tl, e.pn, e.pi, 'forbidden'));
+    const shown = rows.slice(0, limit);
+    parts.push(`<div class="devsec"><h3>Errors <span class="cnt">${fmt(TOT.errors)} violation ${TOT.errors === 1 ? 'row' : 'rows'} · ${rows.length} boundar${rows.length === 1 ? 'y' : 'ies'}</span></h3>
+      ${shown.map(errorRowHTML).join('') || '<div class="empty">No forbidden imports match.</div>'}
+      ${rows.length > shown.length ? `<button type="button" class="moreBtn" data-act="dev-more">Show ${Math.min(120, rows.length - shown.length)} more</button>` : ''}</div>`);
+  }
+  if (f === 'all' || f === 'exceptions') {
+    const rows = dev.exceptions.filter(e => hit(FILES[e.f].p, FILES[e.t].p, e.fl, e.tl, e.pn, e.pi, 'baselined'));
+    const shown = rows.slice(0, limit);
+    parts.push(`<div class="devsec"><h3>Exceptions <span class="cnt">${fmt(TOT.exceptions)} baselined ${TOT.exceptions === 1 ? 'row' : 'rows'} · ${rows.length} boundar${rows.length === 1 ? 'y' : 'ies'}</span></h3>
+      ${shown.map(exceptionRowHTML).join('') || '<div class="empty">No baselined violations.</div>'}
+      ${rows.length > shown.length ? `<button type="button" class="moreBtn" data-act="dev-more">Show ${Math.min(120, rows.length - shown.length)} more</button>` : ''}</div>`);
+  }
+  if (f === 'all' || f === 'warnings') {
+    const topRules = [...WARN_RULES.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+    const ruleBar = topRules.length ? `<div class="ruleSummary">
+      <button type="button" class="fbtn ${!STATE.warnRule ? 'on' : ''}" data-act="warn-rule" data-rule="">All rules</button>
+      ${topRules.map(([r, n]) => `<button type="button" class="fbtn ${STATE.warnRule === r ? 'on' : ''}" data-act="warn-rule" data-rule="${esc(r)}">${esc(r)} ${fmt(n)}</button>`).join('')}
+    </div>` : '';
+    const rows = dev.warnings.filter(w => (!STATE.warnRule || w.rule === STATE.warnRule) &&
+      hit(FILES[w.f].p, w.rule, w.sym));
+    const shown = rows.slice(0, limit);
+    parts.push(`<div class="devsec"><h3>Warnings <span class="cnt">${fmt(TOT.warnings)} findings${STATE.warnRule ? ` · rule ${esc(STATE.warnRule)}` : ''} · ${fmt(rows.length)} shown</span></h3>
+      ${ruleBar}${shown.map(warningRowHTML).join('') || '<div class="empty">No warnings match.</div>'}
+      ${rows.length > shown.length ? `<button type="button" class="moreBtn" data-act="dev-more">Show ${Math.min(120, rows.length - shown.length)} more</button>` : ''}</div>`);
+  }
+  $('devlist').innerHTML = parts.join('');
+  if ($('devq').value !== STATE.devQuery) $('devq').value = STATE.devQuery;
+}
+
+// ------------------------------------------------------------ inspect
+function edgeRowInspectHTML(e, dir) {
+  const oi = dir === 'out' ? e.t : e.f;
+  const o = FILES[oi];
+  const tpN = e.tp ? e.tp.length : 0;
+  const cls = e.st === 'forbidden' ? 'err' : e.st === 'exc' ? 'exc' : e.st === 'offmap' ? 'mut' : e.st === 'intra' ? 'mut' : 'ok';
+  const label = e.st === 'forbidden' ? 'forbidden' : e.st === 'exc' ? 'baselined' : e.st === 'offmap' ? 'off map' : e.st === 'intra' ? 'same layer' : 'allowed';
+  const spec = (e.sp || []).map(esc).join(', ');
+  const pkgInfo = e.pn ? `package ${e.pi || e.pn} · ${tpN} file${tpN === 1 ? '' : 's'}` : '';
+  const specLine = [pkgInfo, spec].filter(Boolean).join(' · ');
+  const targetTxt = dir === 'out'
+    ? (e.pn ? `→ ${short(e.pn, 22)} (${tpN} file${tpN === 1 ? '' : 's'})` : `→ ${short(o.p, 34)}`)
+    : `← ${short(o.p, 34)}`;
+  const title = e.pn && dir === 'out' ? `package ${e.pi || e.pn} · representative file ${o.p}` : o.p;
+  const rows = [];
+  if (e.vw) rows.push(`${e.vw} new row${e.vw === 1 ? '' : 's'}`);
+  if (e.vb) rows.push(`${e.vb} baselined`);
+  if (e.inferred) rows.push('attributed from go list package imports');
+  return `<li class="edgeRow"><div class="edgeMain">
+    <span class="pill ${cls}">${label}</span>
+    <button type="button" class="tlink" data-act="sel" data-i="${oi}" title="${esc(title)}">${esc(targetTxt)}</button>
+    ${e.w > 1 ? `<span class="xn" title="${e.w} import directives">×${e.w}</span>` : ''}
+    ${rows.length ? `<span class="muted" style="font-size:9.5px">${rows.join(' · ')}</span>` : ''}
+    ${specLine ? `<div class="specs">${esc(specLine)}</div>` : ''}
+  </div></li>`;
+}
+
+function paneInspectHTML() {
+  const sel = STATE.sel;
+  if (sel == null) {
+    const quick = D.deviations.errors.slice(0, 8);
+    return `<div class="empty">Select a building on the board, or a row in Deviations, to inspect imports, importers, warnings and metrics.</div>
+      ${quick.length ? '<h2>Files with errors</h2>' + quick.map(e => `<div class="devRow"><button type="button" class="devMain" data-act="sel" data-i="${e.f}"><div class="devPath">${esc(FILES[e.f].p)}</div><div class="devSub"><span class="pill err">forbidden</span>${esc(layerLabel(e.fl))} → ${esc(layerLabel(e.tl))}</div></button></div>`).join('') : ''}`;
+  }
+  const f = FILES[sel], st = STATUS[f.status];
+  const out = OUT[sel], inn = IN[sel];
+  const stOrd = {forbidden: 0, exc: 1, offmap: 2, allowed: 3, intra: 4};
+  const sortedOut = [...out].sort((a, b) => (stOrd[a.st] - stOrd[b.st]) || (a.t - b.t));
+  const sortedIn = [...inn].sort((a, b) => (stOrd[a.st] - stOrd[b.st]) || (a.f - b.f));
+  const warns = WARN_BY_FILE.get(sel) || [];
+  const warnRows = warns.slice(0, 80).map(w => `<li class="edgeRow"><div class="edgeMain">
+      <span class="pill warn">${esc(w.rule)}</span>
+      ${w.sym ? `<span class="mono" style="font-size:10px">${esc(w.sym)}</span>` : ''}
+      <span class="muted">line ${w.line}</span></div></li>`).join('');
+  const nextHistory = STATE.hist.length ? `<button type="button" class="iconBtn" data-act="back" title="Back to previous selection">← Back</button>` : '';
+  return `
+  <div class="ih">
+    <div class="ihMain">
+      <div class="fname">${esc(f.p.split('/').pop())}</div>
+      <div class="fpath">${esc(f.p)}</div>
+    </div>
+    ${nextHistory}
+    <button type="button" class="iconBtn" data-act="copy" data-path="${esc(f.p)}" title="Copy relative path">Copy path</button>
+  </div>
+  <div class="tags">
+    <span class="pill" style="color:${st.color};background:#17242d;border-color:${st.color}66">${esc(st.label)}</span>
+    <span class="pill mut">Layer: ${esc(layerLabel(f.layer))}</span>
+    ${f.errCount ? `<span class="pill err">${fmt(f.errCount)} forbidden</span>` : ''}
+    ${f.excCount ? `<span class="pill exc">${fmt(f.excCount)} baselined</span>` : ''}
+    ${f.warnCount ? `<span class="pill warn">${fmt(f.warnCount)} warning${f.warnCount === 1 ? '' : 's'}</span>` : ''}
+  </div>
+  <div class="igrid">
+    <div class="im"><div class="v">${fmt(f.loc)}</div><div class="l">LOC</div></div>
+    <div class="im"><div class="v">${fmt(f.sym)}</div><div class="l">Symbols</div></div>
+    <div class="im"><div class="v">${fmt(f.cx)}</div><div class="l">Complexity CX</div></div>
+    <div class="im"><div class="v">${fmt(f.ccx)}</div><div class="l">Cognitive CX</div></div>
+    <div class="im"><div class="v">${fmt(f.churn)}</div><div class="l">Churn</div></div>
+    <div class="im" title="ripwire --export fan-in / fan-out (all include directives)"><div class="v">${fmt(f.fin)} / ${fmt(f.fout)}</div><div class="l">cc fan-in / out</div></div>
+  </div>
+  <div class="small muted" style="margin-top:5px">Resolved in-repo edges: ${out.length} outgoing · ${inn.length} incoming</div>
+  <h2>Imports · ${out.length}</h2>
+  <ul class="edgeList">${sortedOut.map(e => edgeRowInspectHTML(e, 'out')).join('') || '<li class="empty">No resolved in-repo imports.</li>'}</ul>
+  ${f.unresCount ? `<div class="small muted" style="margin-top:7px">Unresolved local/relative: ${fmt(f.unresCount)}</div>
+    <div class="specChips">${(f.us || []).map(s => `<span class="specChip">${esc(s)}</span>`).join('')}</div>` : ''}
+  ${f.extCount ? `<div class="small muted" style="margin-top:7px">External / not in repo: ${fmt(f.extCount)}${f.extCount > (f.xs || []).length ? ` (top ${(f.xs || []).length})` : ''}</div>
+    <div class="specChips">${(f.xs || []).map(s => `<span class="specChip">${esc(s)}</span>`).join('')}</div>` : ''}
+  <h2>Importers · ${inn.length}</h2>
+  <ul class="edgeList">${sortedIn.map(e => edgeRowInspectHTML(e, 'in')).join('') || '<li class="empty">No resolved in-repo importers.</li>'}</ul>
+  <h2>Warnings · ${warns.length}</h2>
+  ${warns.length ? `<ul class="edgeList">${warnRows}</ul>${warns.length > 80 ? `<div class="empty">Showing 80 of ${fmt(warns.length)} warnings. Filter all warnings in Deviations.</div>` : ''}` : '<div class="empty">No lint warnings on this file.</div>'}`;
+}
+
+// ------------------------------------------------------------ modules
+function langBreakdownHTML() {
+  const labels = {ts: 'TS / JS', py: 'Python', go: 'Go', rust: 'Rust'};
+  const rows = Object.entries(labels).map(([k, label]) => {
+    const s = D.langStats[k];
+    return `<div><b>${label}</b> — ${fmt(s.files)} files · ${fmt(s.edges)} resolved edges · ${fmt(s.unresolved)} unresolved · ${fmt(s.external)} external</div>`;
+  }).join('');
+  return `<div class="notelist">${rows}<div class="muted" style="margin-top:4px">Edges are unique resolved file pairs; Go edges are file → imported package (one per import, drawn to the package's files). External counts are raw specifier occurrences.</div></div>`;
+}
+
+function paneModulesHTML() {
+  const rules = D.rules;
+  const decl = rules.declared.map(d => `<div><b>layer ${esc(d.name)}</b> = ${esc(d.patterns.join(' '))}</div>`).join('');
+  const allow = rules.allow.map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', ');
+  const deny = rules.deny.map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', ');
+  const abs = D.absences.length ? D.absences.map(x => `<div>allow ${esc(x.a)} → ${esc(x.b)} <span class="muted">(no resolved edge)</span></div>`).join('') : '<div class="muted">No unused allow rules.</div>';
+  const cyclesHtml = D.cycles.length ? D.cycles.map((grp, ci) => {
+    const idx = BY_PATH.has(grp[0]) ? BY_PATH.get(grp[0]) : null;
+    const main = `<div class="devPath">cycle ${ci + 1} · ${grp.length} file${grp.length === 1 ? '' : 's'}</div><div class="devSub">${esc(grp.slice(0, 4).join(' → '))}${grp.length > 4 ? ' → …' : ''}</div>`;
+    return `<div class="devRow">${idx == null ? `<div class="edgeMain">${main}</div>` : `<button type="button" class="devMain" data-act="sel" data-i="${idx}">${main}</button>`}</div>`;
+  }).join('') : '<div class="empty">No import cycles found across resolved edges.</div>';
+  const archRules = META.archRules || [];
+  const diag = archRules.length ? archRules.map(r => `<div class="rulelist">${esc(r.text || '')} <span class="muted">${esc(r.verdict || '')}${r.unqualified ? ' · unqualified' : ''}</span></div>`).join('')
+    : '<div class="empty">No unqualified rule diagnostics from --arch.</div>';
+  return `
+  <h2>Layers</h2>
+  ${layersTableHTML()}
+  <h2>Declared rules</h2>
+  <div class="rulelist">
+    ${decl || '<span class="muted">No rules file — districts are top-level folders.</span>'}
+    ${allow ? `<div style="margin-top:6px"><b>allow</b> ${allow}</div>` : ''}
+    ${deny ? `<div><b>deny</b> ${deny}</div>` : ''}
+    <div class="muted" style="font-family:system-ui;font-size:10px;margin-top:6px">Deny wins; an allow list is a per-source whitelist (unlisted targets are forbidden). Same-layer imports are intra and unchecked.</div>
+  </div>
+  <h2>Absences · ${D.absences.length}</h2>
+  <div class="rulelist">${abs}</div>
+  <h2>Import cycles · ${fmt(TOT.cycles)}${TOT.cycleFiles ? ` · ${fmt(TOT.cycleFiles)} files` : ''}</h2>
+  <div class="small muted" style="margin-bottom:5px">Strongly connected components over resolved file edges (static imports; cycles are not errors by themselves).</div>
+  ${cyclesHtml}
+  <h2>Language resolution</h2>
+  ${langBreakdownHTML()}
+  <h2>Rules diagnostics</h2>
+  ${diag}`;
+}
+
+// ------------------------------------------------------------ actions
+function renderPane(tab) {
+  if (tab === 'overview') $('pane-overview').innerHTML = paneOverviewHTML();
+  else if (tab === 'deviations') renderDeviations();
+  else if (tab === 'inspect') $('pane-inspect').innerHTML = paneInspectHTML();
+  else if (tab === 'modules') $('pane-modules').innerHTML = paneModulesHTML();
+}
+function setTab(tab) {
+  if (!['overview', 'deviations', 'inspect', 'modules'].includes(tab)) return;
+  STATE.tab = tab;
+  renderTabs();
+  renderPane(tab);
+}
+function selectFile(i, openInspect = true) {
+  if (i == null || Number.isNaN(+i) || +i < 0 || +i >= FILES.length) return;
+  i = +i;
+  if (STATE.sel !== i) {
+    if (STATE.sel != null) {
+      STATE.hist.push(STATE.sel);
+      if (STATE.hist.length > 30) STATE.hist.shift();
+    }
+    STATE.sel = i;
+  }
+  hideTip();
+  renderChips();
+  if (openInspect) setTab('inspect');
+  else renderPane(STATE.tab);
+  scheduleDraw();
+}
+function goBack() {
+  if (!STATE.hist.length) return;
+  STATE.sel = STATE.hist.pop();
+  renderChips();
+  setTab('inspect');
+  scheduleDraw();
+}
+function toggleLayer(name) {
+  if (!name) return;
+  const next = STATE.layerFocus === name ? null : name;
+  if (next) { STATE.sel = null; STATE.hist = []; hideTip(); }
+  STATE.layerFocus = next;
+  renderChips();
+  if (STATE.tab === 'overview' || STATE.tab === 'modules') renderPane(STATE.tab);
+  scheduleDraw();
+}
+function clearSelectionAndFocus() {
+  STATE.sel = null;
+  STATE.layerFocus = null;
+  STATE.hist = [];
+  hideTip();
+  renderChips();
+  renderPane(STATE.tab);
+  scheduleDraw();
+}
+function copyPath(p, btn) {
+  const done = () => {
+    if (!btn) return;
+    btn.textContent = 'Copied';
+    setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy path'; }, 1200);
+  };
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = p; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) done(); else if (btn) btn.textContent = 'Copy failed';
+    } catch (e) { if (btn) btn.textContent = 'Copy failed'; }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(p).then(done).catch(fallback);
+  } else fallback();
+}
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(D, null, 1)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ripwire-board-${D.name}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+// ------------------------------------------------------------ events
+function requestResize() {
+  if (resizeRaf) return;
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0;
+    const w = Math.floor($('boardWrap').clientWidth || 0);
+    if (layout && w === layout.w) return;
+    refreshScope();
+    scheduleDraw();
+  });
+}
+
+function init() {
+  canvas = $('board');
+  ctx = canvas.getContext('2d');
+
+  $('wires').value = STATE.wires;
+  $('height').value = STATE.height;
+  $('color').value = STATE.color;
+
+  document.querySelectorAll('.seg button[data-scope]').forEach(b => b.addEventListener('click', () => {
+    if (STATE.scope === b.dataset.scope) return;
+    STATE.scope = b.dataset.scope;
+    document.querySelectorAll('.seg button[data-scope]').forEach(x => x.classList.toggle('on', x.dataset.scope === STATE.scope));
+    refreshScope();
+    renderChips();
+    scheduleDraw();
+  }));
+  $('height').addEventListener('change', e => { STATE.height = e.target.value; renderLegend(); scheduleDraw(); });
+  $('color').addEventListener('change', e => { STATE.color = e.target.value; renderLegend(); scheduleDraw(); });
+  $('wires').addEventListener('change', e => { STATE.wires = e.target.value; scheduleDraw(); });
+  $('export').addEventListener('click', exportJSON);
+
+  $('search').addEventListener('input', e => {
+    STATE.search = e.target.value;
+    renderChips();
+    scheduleDraw();
+  });
+  $('search').addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.target.value = ''; STATE.search = ''; renderChips(); scheduleDraw(); e.target.blur();
+    } else if (e.key === 'Enter') {
+      const hit = scopeIdx.find(i => matchesQuery(i));
+      if (hit != null) selectFile(hit, true);
+    }
+  });
+
+  $('devq').addEventListener('input', e => {
+    STATE.devQuery = e.target.value;
+    STATE.devLimit = 120;
+    renderDeviations();
+  });
+
+  document.querySelector('.tabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (b) setTab(b.dataset.tab);
+  });
+  document.querySelector('.tabs').addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const tabs = [...document.querySelectorAll('.tabs button[data-tab]')];
+    const cur = tabs.findIndex(b => b.dataset.tab === STATE.tab);
+    if (cur < 0) return;
+    const nxt = tabs[(cur + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    setTab(nxt.dataset.tab);
+    nxt.focus();
+  });
+
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    if (act === 'sel') { e.preventDefault(); selectFile(+el.dataset.i); }
+    else if (act === 'layer') { toggleLayer(el.dataset.layer); }
+    else if (act === 'back') { goBack(); }
+    else if (act === 'copy') { copyPath(el.dataset.path, el); }
+    else if (act === 'dev-filter') {
+      STATE.devFilter = el.dataset.filter;
+      STATE.devLimit = 120;
+      renderDeviations();
+    } else if (act === 'dev-more') {
+      STATE.devLimit += 120;
+      renderDeviations();
+    } else if (act === 'warn-rule') {
+      STATE.warnRule = STATE.warnRule === el.dataset.rule ? '' : el.dataset.rule;
+      STATE.devFilter = 'warnings';
+      STATE.devLimit = 120;
+      renderDeviations();
+    } else if (act === 'clear-layer') {
+      STATE.layerFocus = null;
+      renderChips();
+      if (STATE.tab === 'overview' || STATE.tab === 'modules') renderPane(STATE.tab);
+      scheduleDraw();
+    } else if (act === 'clear-search') {
+      STATE.search = '';
+      $('search').value = '';
+      renderChips();
+      scheduleDraw();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-act], [role="tab"]')) {
+      if (e.key === ' ') e.preventDefault();
+      e.target.click();
+    }
+    const typing = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+    if (e.key === '/' && !typing) {
+      e.preventDefault();
+      $('search').focus();
+      $('search').select();
+    } else if (e.key === 'Escape' && !typing) {
+      if (STATE.search) {
+        STATE.search = ''; $('search').value = ''; renderChips(); scheduleDraw();
+      } else if (STATE.sel != null || STATE.layerFocus) {
+        clearSelectionAndFocus();
+      }
+    }
+  });
+
+  canvas.addEventListener('mousemove', ev => {
+    const h = hitTest(ev);
+    const fi = h && h.kind === 'file' ? h.fi : null;
+    if (fi !== STATE.hover) { STATE.hover = fi; scheduleDraw(); }
+    canvas.style.cursor = h && (h.kind === 'file' || h.kind === 'district') ? 'pointer' : 'default';
+    if (fi != null) showTip(ev, fi); else hideTip();
+  });
+  canvas.addEventListener('mouseleave', () => {
+    if (STATE.hover != null) { STATE.hover = null; scheduleDraw(); }
+    hideTip();
+  });
+  canvas.addEventListener('click', ev => {
+    const h = hitTest(ev);
+    if (h && h.kind === 'file') selectFile(h.fi, true);
+    else if (h && h.kind === 'district') toggleLayer(h.d.name);
+    else if (h) clearSelectionAndFocus();
+  });
+
+  window.addEventListener('resize', requestResize);
+  if (window.ResizeObserver) new ResizeObserver(requestResize).observe($('boardWrap'));
+
+  updateHeader();
+  refreshScope();
+  renderTabs();
+  renderLegend();
+  renderChips();
+  renderPane('overview');
+  renderPane('deviations');
+  renderPane('inspect');
+  renderPane('modules');
+  scheduleDraw();
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+---
+name: ripwire-board
+description: Scan a repository with ripwire and produce a self-contained HTML architecture conformance board with `bb ripwire board`. Use when the user asks to visualize architecture, dependency/layer conformance, forbidden imports, lint hotspots, cycles or Go package imports as a board.
+---
+
+# Ripwire Board
+
+`bb ripwire board` runs the installed ripwire CLI, combines `--export=cc.json`,
+`--dump-graph --role=import`, `--arch`, `--lint` and `--deps` (plus `go list` for Go),
+and writes one self-contained HTML file. No server or external assets are needed to view it.
+
+## Requirements
+
+- ripwire **>= 0.7.2** (`--dump-graph --role=import` is the edge authority for non-Go languages).
+- Go files additionally use the local `go` toolchain (`go list -e -json ./...`, authoritative
+  package edges). If `go` is unavailable, the board falls back to ripwire's dump-graph Go edges
+  and labels them package-expanded.
+- Prefer the cached, sha256-verified release when no system binary is installed:
+
+| Command | Effect |
+| --- | --- |
+| `bb ripwire doctor [--json]` | Show binary path/source, version and `--dump-graph` support. |
+| `bb ripwire install [--version X.Y.Z] [--force]` | Download, verify sha256 and cache a pinned ripwire release in plugin storage. |
+| `bb ripwire board [root] [--rules FILE] [--out FILE] [--no-lint] [--json]` | Build the board (default root `.`; default out `./ripwire-board-<name>.html`). |
+| `bb ripwire baseline [root] --rules FILE [--update]` | Write/update `.ripwire_arch_baseline` next to the repo (explicit action only). |
+
+Optional lint pass-through to `ripwire --lint`: `--lint-select LIST`, `--lint-ignore LIST`,
+`--lint-rules DIR`. Optional binary override: `--bin FILE` or `RIPWIRE_BIN`.
+
+## Procedure
+
+1. Run `bb ripwire doctor`; if it reports a missing or unsupported ripwire, ask before running
+   `bb ripwire install` (it downloads ~15 MB from GitHub Releases).
+2. If the repository has a rules file, pass it with `--rules`; otherwise build a lint/overview board
+   or ask the user for their layer/allow/deny rules. Do not invent rules silently.
+3. Write the artifact inside the thread workspace or thread storage, e.g.
+   `bb ripwire board . --rules path/to/rules --out artifacts/ripwire-board.html`.
+4. Show the board in BB with an `inline-vis` directive for that HTML file, and summarize the
+   printed totals (score, errors, warnings, exceptions, warnings/notes from the engine).
+5. To accept current violations as baseline only when the user asks:
+   `bb ripwire baseline . --rules path/to/rules` (use `--update` to refresh an existing baseline).
+
+## Reliability contract
+
+- Edges for TS/JS, Python, Rust and other non-Go languages come from ripwire `--dump-graph`; the
+  plugin no longer parses source imports itself, so it cannot conflict with ripwire's resolver.
+- Go edges are package-level via `go list`; arch rows are folded per file without multiplying by
+  package size. Without `go`, dump-graph edges are used and the board labels the method.
+- External/unresolved counters for non-Go languages are heuristics from raw `--deps` specifiers
+  (tsconfig alias prefixes and project module names are recognized). Go counters come from `go list`.
+- If ripwire lacks `--dump-graph` the board still renders file metrics, arch and lint, but prints a
+  warning on stdout and in the Methods tab that non-Go edges are missing.

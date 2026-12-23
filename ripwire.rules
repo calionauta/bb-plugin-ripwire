@@ -1,0 +1,16 @@
+# Layer map for bb-plugin-ripwire itself (ripwire --arch rules).
+layer core = src/
+layer template = assets/
+layer server = server.ts
+layer skill = skills/
+layer tests = tests/
+layer docs = docs/
+
+# The engine stays independent of the CLI, template and docs.
+deny core -> template, server, skill, docs
+# The board template is a static asset: no imports back into the engine.
+deny template -> core, server
+# The CLI drives the engine; it must not reach into docs or skills.
+deny server -> skill, docs
+# Tests exercise the engine; they do not depend on docs.
+deny tests -> docs

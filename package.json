@@ -1,0 +1,59 @@
+{
+  "name": "bb-plugin-ripwire",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "ripwire",
+    "architecture",
+    "dependency-graph",
+    "code-quality"
+  ],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Ripwire Board",
+    "description": "Architecture conformance board from ripwire edges, layers, arch rules and lint.",
+    "branding": {
+      "icon": "Workflow"
+    },
+    "server": "./server.ts"
+  },
+  "bbMarketplace": {
+    "category": "code-and-reviews",
+    "secondaryCategories": [
+      "command-line"
+    ],
+    "screenshots": [
+      "./docs/board.png"
+    ]
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "description": "BB plugin: run ripwire and render a self-contained architecture conformance board",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/calionauta/bb-plugin-ripwire.git"
+  },
+  "homepage": "https://github.com/calionauta/bb-plugin-ripwire#readme",
+  "files": [
+    "dist",
+    "assets",
+    "skills",
+    "docs/board.png",
+    "README.md",
+    "PLUGIN_OVERVIEW.md",
+    "LICENSE"
+  ]
+}
