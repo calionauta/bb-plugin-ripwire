@@ -52,7 +52,9 @@ test("parseGraphDoc maps ids to paths and rejects wrong schema/role", () => {
   assert.equal(g.edges, 1);
   assert.equal(g.omitted.unresolvedImports, 2);
   assert.equal(parseGraphDoc({ ...doc, schema: "other/v1" }), null);
+  assert.equal(parseGraphDoc({ ...doc, schema: "ripwire.graph/v2" }), null);
   assert.equal(parseGraphDoc({ ...doc, role: "call" }), null);
+  assert.equal(parseGraphDoc({ ...doc, role: undefined }), null);
 });
 
 test("rules mirror ripwire: first layer wins, deny wins, allow is a whitelist", () => {

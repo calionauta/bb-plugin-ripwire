@@ -20,7 +20,7 @@ and writes one self-contained HTML file. No server or external assets are needed
 
 | Command | Effect |
 | --- | --- |
-| `bb ripwire doctor [--json]` | Show binary path/source, version and `--dump-graph` support. |
+| `bb ripwire doctor [--json] [--bin FILE]` | Show binary path/source, version, `--dump-graph` and baseline support. |
 | `bb ripwire install [--version X.Y.Z] [--force]` | Download, verify sha256 and cache a pinned ripwire release in plugin storage. |
 | `bb ripwire board [root] [--rules FILE] [--out FILE] [--no-lint] [--json]` | Build the board (default root `.`; default out `./ripwire-board-<name>.html`). |
 | `bb ripwire baseline [root] --rules FILE [--update]` | Write/update `.ripwire_arch_baseline` next to the repo (explicit action only). |

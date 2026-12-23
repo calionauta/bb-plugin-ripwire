@@ -136,6 +136,9 @@ export default async function plugin(bb: BbPluginApi) {
       };
       const found = findBin(tmp, 3);
       if (!found) throw new Error(`no ripwire binary inside ${asset}`);
+      chmodSync(found, 0o755);
+      const gotVersion = inspectRipwire(found).version;
+      if (gotVersion !== version) throw new Error(`downloaded binary reports ${gotVersion || "unknown"}, expected ${version}`);
       mkdirSync(path.dirname(dest), { recursive: true });
       writeFileSync(dest, readFileSync(found));
       chmodSync(dest, 0o755);
@@ -151,7 +154,7 @@ export default async function plugin(bb: BbPluginApi) {
     "                     [--lint-select LIST] [--lint-ignore LIST] [--lint-rules DIR] [--bin FILE]",
     "  bb ripwire baseline [root] --rules FILE [--update] [--bin FILE]",
     "  bb ripwire install [--version X.Y.Z] [--force]",
-    "  bb ripwire doctor [--json]",
+    "  bb ripwire doctor [--json] [--bin FILE]",
   ].join("\n");
 
   bb.cli.register({
@@ -161,13 +164,14 @@ export default async function plugin(bb: BbPluginApi) {
       { name: "board", summary: "Scan a repo and write a self-contained HTML board", usage: "bb ripwire board [root] [--rules FILE] [--out FILE] [--no-lint]" },
       { name: "baseline", summary: "Write or update .ripwire_arch_baseline (explicit action)", usage: "bb ripwire baseline [root] --rules FILE [--update]" },
       { name: "install", summary: "Download, verify and cache a pinned ripwire release", usage: "bb ripwire install [--version X.Y.Z] [--force]" },
-      { name: "doctor", summary: "Show ripwire path, version and dump-graph support", usage: "bb ripwire doctor [--json]" },
+      { name: "doctor", summary: "Show ripwire path, version and dump-graph support", usage: "bb ripwire doctor [--json] [--bin FILE]" },
     ],
     rendersHelp: false,
     async run(argv: string[], ctx: PluginCliContext): Promise<PluginCliResult> {
       const [command, ...rest] = argv;
       if (!command || command === "help" || command === "--help" || command === "-h") return ok(usage);
       const cwd = ctx.cwd || process.cwd();
+      if (rest.includes("--help") || rest.includes("-h")) return ok(usage);
       try {
         if (command === "board") {
           const { pos, vals, flags } = parseFlags(rest, new Set(["--rules", "--out", "--lint-select", "--lint-ignore", "--lint-rules", "--bin"]), new Set(["--no-lint", "--json"]));
@@ -228,7 +232,7 @@ export default async function plugin(bb: BbPluginApi) {
         if (command === "doctor") {
           const { vals, flags, pos } = parseFlags(rest, new Set(["--bin"]), new Set(["--json"]));
           if (pos.length) return fail("doctor takes no positional arguments");
-          const info = binaryInfo(vals["--bin"]);
+          const info = binaryInfo(vals["--bin"] ? path.resolve(cwd, vals["--bin"]) : undefined);
           const report = {
             ...info,
             minVersion: MIN_RIPWIRE,

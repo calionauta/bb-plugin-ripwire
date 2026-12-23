@@ -147,8 +147,8 @@ function attrs(tag: string): Dict {
 
 export function parseGraphDoc(doc: any): Dict | null {
   if (!doc || typeof doc !== "object") return null;
-  if (!String(doc.schema || "").startsWith("ripwire.graph/")) return null;
-  if (doc.role != null && doc.role !== "import") return null;
+  if (doc.schema !== "ripwire.graph/v1") return null;
+  if (doc.role !== "import") return null;
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return null;
   const pathById = new Map<any, string>();
   const langByPath: Record<string, string> = {};
@@ -423,7 +423,7 @@ function loadGoFileImports(root: string, files: string[], goBin: string): { impo
   if (!files.length) return { imports: {}, errors: 0 };
   let tmp = "";
   try {
-    const helper = readFileSync(new URL("../assets/go-imports.go", import.meta.url), "utf8");
+    const helper = readFileSync(new URL("../assets/go-imports.go.txt", import.meta.url), "utf8");
     tmp = mkdtempSync(path.join(tmpdir(), "ripwire-goimports-"));
     writeFileSync(path.join(tmp, "go-imports.go"), helper);
     const abs = files.map((f) => path.resolve(root, f));
@@ -773,7 +773,7 @@ export function buildBoard(root: string, opts: BuildOptions = {}): Dict {
   const tsCfg = tsAliases(root);
   const projectMods = projectTopModules(paths);
   const warnings: string[] = [];
-  if (!graph) warnings.push("ripwire --dump-graph unavailable (requires ripwire >=0.7.2): non-Go edges are missing");
+  if (!graph) warnings.push("ripwire --dump-graph --role=import unavailable or unsupported schema (expects ripwire.graph/v1, ripwire >=0.7.2): non-Go edges are missing");
   if (!useLint) warnings.push("lint skipped (--no-lint)");
 
   const perFileUnres: Record<string, string[]> = {};
@@ -839,6 +839,10 @@ export function buildBoard(root: string, opts: BuildOptions = {}): Dict {
     } else {
       goMeta.reason = info.method === "go list" ? "Go parser helper failed" : (info.reason || "go list unavailable and no Go edges in dump-graph");
     }
+    if (!goUseList) {
+      if (goGraphFallback) warnings.push(`Go edges fallback: ${goMeta.reason || "go unavailable"}; using --dump-graph package-expanded edges`);
+      else warnings.push(`Go edges unavailable: ${goMeta.reason || "no Go edges"}`);
+    }
   }
 
   // ---- pair aggregation: graph is edge authority for non-Go; go list for Go
@@ -893,12 +897,39 @@ export function buildBoard(root: string, opts: BuildOptions = {}): Dict {
   const outsideRow = (p: string | undefined) => {
     if (p && !paths.has(p)) outsideExport.add(p);
   };
+  const goPairBySrc = new Map<string, Dict[]>();
+  for (const [key, gm] of goPair) {
+    const src = key.split("\0")[0];
+    const list = goPairBySrc.get(src) || [];
+    list.push(gm);
+    goPairBySrc.set(src, list);
+  }
+  const goRowMatches = (gm: Dict, to: string) =>
+    (gm.tp as string[]).includes(to) || to === gm.pn || path.posix.dirname(to) === gm.pn;
+  let goArchRowCount = 0;
   for (const v of arch.violations) {
     const a = v.from, b = v.to;
     if (!a || !b) continue;
     if (goUseList && detectLang(a) === "go") {
-      if (paths.has(a)) (goArchRows[a] ||= []).push(v);
-      else outsideRow(a);
+      if (!paths.has(a)) {
+        outsideRow(a);
+        continue;
+      }
+      if (!paths.has(b)) {
+        outsideRow(b);
+        continue;
+      }
+      goArchRowCount++;
+      const matched = (goPairBySrc.get(a) || []).some((gm) => goRowMatches(gm, b));
+      if (matched) {
+        (goArchRows[a] ||= []).push(v);
+        continue;
+      }
+      // Preserve an authoritative ripwire violation even if go list produced no matching edge.
+      const key = pkey(a, b);
+      const bucket = v.baselined ? baseRows : newRows;
+      (bucket[key] ||= []).push(v);
+      pairLang[key] ||= "go";
       continue;
     }
     if (!paths.has(a) || !paths.has(b)) {
@@ -913,7 +944,7 @@ export function buildBoard(root: string, opts: BuildOptions = {}): Dict {
     if (pairSpecs[key] === undefined) {
       archOnly++;
       pairSpecs[key] = [""];
-      pairLang[key] = "other";
+      pairLang[key] ||= "other";
     }
   }
 
@@ -930,10 +961,9 @@ export function buildBoard(root: string, opts: BuildOptions = {}): Dict {
     let local = false;
     let st: string;
     if (gm) {
-      const tpSet = new Set(gm.tp as string[]);
       const rows = goArchRows[a] || [];
-      const newHit = rows.some((v) => !v.baselined && (tpSet.has(v.to) || v.toLayer === lb));
-      const baseHit = rows.some((v) => v.baselined && (tpSet.has(v.to) || v.toLayer === lb));
+      const newHit = rows.some((v) => !v.baselined && goRowMatches(gm, v.to)) || nNew > 0;
+      const baseHit = rows.some((v) => v.baselined && goRowMatches(gm, v.to)) || nBase > 0;
       if (!hasRules) st = "allowed";
       else if (newHit) {
         st = "forbidden";
@@ -1206,7 +1236,7 @@ export function buildBoard(root: string, opts: BuildOptions = {}): Dict {
       files: files.filter((f) => f.p.endsWith(".go")).length,
       edges: edges.filter((e) => e.lg === "go").length,
       localForbidden: edges.filter((e) => e.lg === "go" && e.loc).length,
-      archRows: Object.values(goArchRows).reduce((n, v) => n + v.length, 0),
+      archRows: goArchRowCount,
     },
     tsConfig: { baseUrl: tsCfg.baseUrl, aliases: tsCfg.prefixes.length },
   };

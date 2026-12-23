@@ -35,7 +35,7 @@ It is a **consumer of ripwire**, not a fork or replacement:
 The plugin implements **no import resolver and no architecture rule dialect**.
 Rules stay in ripwire's own rule format; ripwire's verdicts are the authority.
 For Go, the plugin uses the toolchain's `go list` and the official `go/parser`
-(via a small stdlib-only helper, `assets/go-imports.go`) to attribute imports
+(via a small stdlib-only helper, `assets/go-imports.go.txt`, copied to a temp `.go` file for `go run`) to attribute imports
 to files. There is no regex import lexer.
 
 ## Requirements
@@ -77,7 +77,7 @@ bb ripwire board <root> [--rules FILE] [--out FILE] [--no-lint]
 bb ripwire baseline <root> --rules FILE [--update] [--bin PATH]
 ```
 
-- `board` defaults to writing `ripwire-board.html` in the invoking directory.
+- `board` defaults to writing `ripwire-board-<root-basename>.html` in the invoking directory.
   With `--rules`, layers and `--arch` violations are evaluated; without it the
   board still shows file metrics, lint, graph and external imports.
 - `baseline` is the only command that writes into the scanned repository
@@ -125,8 +125,9 @@ bb ripwire board . --rules ripwire.rules --out docs/board.html
   implicit same-package Go coupling and `go.work`/local `replace` edge cases
   remain ripwire/Go limitations; the board reports them as limits rather than
   hiding them.
-- `bb ripwire install` currently extracts `.tar.gz` assets on Linux/macOS;
-  Windows users should install ripwire manually or set `RIPWIRE_BIN`.
+- `bb ripwire install` currently extracts the official `.tar.gz` assets for
+  Linux x64/arm64 and macOS arm64 only; macOS x64, Windows and other platforms
+  should install ripwire manually or set `RIPWIRE_BIN`.
 - The plugin does not schedule background scans or upload code anywhere.
 
 ## Dependency strategy: why not vendor ripwire?
