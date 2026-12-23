@@ -1,6 +1,6 @@
 ## What you get
 
-Unofficial companion plugin for [ripwire](https://github.com/redhat-et/ripwire): a **Ripwire** sidebar page with two tabs.
+Unofficial companion plugin for [ripwire](https://github.com/redhat-et/ripwire): a **Ripwire** sidebar page with two tabs. It covers **Go, TypeScript/JavaScript, Python and Rust**: Go package/file edges use the Go toolchain when available; TS/JS, Python and Rust imports come from ripwire's resolved import graph.
 
 - **Board** — self-contained architecture conformance board: layer districts, LOC-sized files, forbidden imports, baselined exceptions from `ripwire --arch`, lint warnings, off-map files, cycles, external imports and pain metrics. Large repositories open in a viewport-fitting **module overview** (click a layer to focus, click a module to open its files and wires; small scopes stay file-level). Includes an optional **2.5D isometric presentation** on Canvas 2D (no WebGL or library; compact module overview for large repos; PNG poster export); **Flat 2D** stays the working default, with a **Flat 2D / 2.5D** toggle and zoom controls in both modes.
 - **Map** — ripwire's native interactive call-graph map (`ripwire --html`).

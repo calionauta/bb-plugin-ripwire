@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-ripwire",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -18,7 +18,7 @@
   },
   "bb": {
     "name": "Ripwire Board & Map",
-    "description": "Architecture conformance board and ripwire call-graph map in one BB sidebar page — with accurate Go imports.",
+    "description": "Architecture conformance board, call-graph map and 2.5D view in the BB sidebar — for Go, TypeScript/JavaScript, Python and Rust.",
     "branding": {
       "icon": "Workflow"
     },
@@ -48,7 +48,7 @@
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.7.3"
   },
-  "description": "Architecture conformance board (2D/2.5D) and ripwire call-graph map in one BB sidebar page — with accurate Go imports.",
+  "description": "Architecture conformance board, call-graph map and 2.5D view in the BB sidebar — for Go, TypeScript/JavaScript, Python and Rust.",
   "license": "MIT",
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",

@@ -1,6 +1,6 @@
 # bb-plugin-ripwire
 
-Architecture conformance board and ripwire call-graph map for BB, built on **ripwire** evidence. This is an unofficial community companion plugin, not part of the ripwire project.
+Architecture conformance board, call-graph map and optional 2.5D view for BB, built on **ripwire** evidence. Supports **Go, TypeScript/JavaScript, Python and Rust**; Go package/file edges use the Go toolchain when available, while TS/JS, Python and Rust imports come from ripwire's resolved graph. This is an unofficial community companion plugin, not part of the ripwire project.
 
 ![Ripwire Board sidebar panel](docs/sidebar.png)
 ![Flat 2D architecture board](docs/board.png)
