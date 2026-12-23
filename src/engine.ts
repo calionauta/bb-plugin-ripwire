@@ -39,18 +39,21 @@ export function versionAtLeast(got: string, min: string): boolean {
   return true;
 }
 
-export function inspectRipwire(bin: string): { path: string; version: string | null; supportsGraph: boolean; supportsBaseline: boolean } {
+export function inspectRipwire(bin: string): { path: string; version: string | null; supportsGraph: boolean; supportsBaseline: boolean; supportsHtml: boolean } {
   const r = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 15_000 });
   const text = `${r.stdout || ""} ${r.stderr || ""}`;
   const m = text.match(/ripwire\s+(\d+\.\d+\.\d+)/);
   const version = m ? m[1] : null;
   const bh = spawnSync(bin, ["--help=--arch"], { encoding: "utf8", timeout: 15_000 });
   const baselineText = `${bh.stdout || ""} ${bh.stderr || ""}`;
+  const hh = spawnSync(bin, ["--help=--html"], { encoding: "utf8", timeout: 15_000 });
+  const htmlText = `${hh.stdout || ""}`;
   return {
     path: bin,
     version,
     supportsGraph: Boolean(version && versionAtLeast(version, "0.7.2")),
     supportsBaseline: /--baseline-update/.test(baselineText) && /--baseline\b/.test(baselineText),
+    supportsHtml: hh.status === 0 && /--html\b/.test(htmlText),
   };
 }
 
@@ -1276,4 +1279,16 @@ export function renderBoard(model: Dict, templatePath?: string): string {
     : readFileSync(new URL("../assets/board-template.html", import.meta.url), "utf8");
   const data = JSON.stringify(model).replace(/<\//g, "<\\/").replace(/<!--/g, "<\\!--");
   return tpl.split("__NAME__").join(model.name).replace("__DATA__", data);
+}
+
+export function renderMap(root: string, opts: { bin?: string } = {}): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "ripwire-map-"));
+  try {
+    const out = path.join(dir, "map.html");
+    runRipwire(root, [`--html=${out}`], { bin: opts.bin, quiet: true });
+    if (!existsSync(out)) throw new Error("ripwire --html produced no output file");
+    return readFileSync(out, "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

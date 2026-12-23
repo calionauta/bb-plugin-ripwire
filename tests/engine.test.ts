@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import {
   assignLayers, bestSystemRipwire, buildBoard, externalKey, inspectRipwire, parseArchXml, parseGraphDoc,
-  parseRules, renderBoard, ruleViolates, which, writeBaseline,
+  parseRules, renderBoard, renderMap, ruleViolates, which, writeBaseline,
 } from "../src/engine.ts";
 
 function fixture(files: Record<string, string>): string {
@@ -134,6 +134,23 @@ test("e2e Go fixture uses go list package edges", { skip: !hasRipwire || !hasGo 
     assert.equal(goEdges[0].st, "forbidden");
     assert.equal(goEdges[0].vw, 1);
     assert.ok(Array.isArray(goEdges[0].tp) && goEdges[0].tp.length >= 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("e2e map: ripwire --html produces a self-contained map document", { skip: !hasRipwire || !inspectRipwire(supportedBin!).supportsHtml }, () => {
+  const dir = fixture({
+    "a.ts": "export function a(n: number): number { return n + 1; }\n",
+    "b.ts": 'import { a } from "./a";\nexport function b(n: number): number { return a(n) * 2; }\n',
+  });
+  try {
+    const html = renderMap(dir, { bin: supportedBin! });
+    assert.ok(html.startsWith("<!DOCTYPE html>"));
+    assert.ok(html.includes("<html"));
+    assert.ok(!/<script\s+src=/i.test(html));
+    assert.ok(!/<link[^>]+href=["']https?:/i.test(html));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -8,6 +8,9 @@ description: Scan a repository with ripwire and produce a self-contained HTML ar
 `bb ripwire board` runs the installed ripwire CLI, combines `--export=cc.json`,
 `--dump-graph --role=import`, `--arch`, `--lint` and `--deps` (plus `go list` + `go/parser` for Go),
 and writes one self-contained HTML file. No server or external assets are needed to view it.
+The same plugin also adds a **Ripwire** sidebar page with **Board** and **Map** tabs: the Map tab
+renders ripwire's own `--html` call graph, and the board auto-detects a repository rules file
+(`.ripwire.rules`, `ripwire.rules`, `ripwire.arch.rules`, `.ripwire/arch.rules`) with on-demand refresh.
 
 ## Requirements
 
@@ -20,7 +23,7 @@ and writes one self-contained HTML file. No server or external assets are needed
 
 | Command | Effect |
 | --- | --- |
-| `bb ripwire doctor [--json] [--bin FILE]` | Show binary path/source, version, `--dump-graph` and baseline support. |
+| `bb ripwire doctor [--json] [--bin FILE]` | Show binary path/source, version, `--dump-graph`, baseline and `--html` support. |
 | `bb ripwire install [--version X.Y.Z] [--force]` | Download, verify sha256 and cache a pinned ripwire release in plugin storage. |
 | `bb ripwire board [root] [--rules FILE] [--out FILE] [--no-lint] [--json]` | Build the board (default root `.`; default out `./ripwire-board-<name>.html`). |
 | `bb ripwire baseline [root] --rules FILE [--update]` | Write/update `.ripwire_arch_baseline` next to the repo (explicit action only). |

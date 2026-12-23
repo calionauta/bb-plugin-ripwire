@@ -1,25 +1,29 @@
 {
   "name": "bb-plugin-ripwire",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
     "ripwire",
     "architecture",
     "dependency-graph",
-    "code-quality"
+    "code-quality",
+    "go",
+    "call-graph",
+    "architecture-conformance"
   ],
   "engines": {
     "bb": ">=0.52",
     "bbPluginSdk": ">=0.6.255"
   },
   "bb": {
-    "name": "Ripwire Board",
-    "description": "Map which files break your layer rules, which imports cross layers, and what is baselined.",
+    "name": "Ripwire Board & Map",
+    "description": "Architecture conformance board and ripwire call-graph map in one BB sidebar page \u2014 with accurate Go imports.",
     "branding": {
       "icon": "Workflow"
     },
-    "server": "./server.ts"
+    "server": "./server.ts",
+    "app": "./app.tsx"
   },
   "bbMarketplace": {
     "category": "code-and-reviews",
@@ -30,13 +34,19 @@
       "./docs/board.png"
     ]
   },
-  "dependencies": {},
+  "dependencies": {
+    "@radix-ui/react-tabs": "^1.2.5"
+  },
   "devDependencies": {
     "@get-bb/plugin-sdk": "0.6.255",
     "@types/node": "^22.0.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.7.3"
   },
-  "description": "BB plugin: run ripwire and render a self-contained architecture conformance board",
+  "description": "BB plugin: architecture conformance board and ripwire call-graph map with accurate Go imports",
   "license": "MIT",
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",
