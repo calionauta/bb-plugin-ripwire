@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  assignLayers, bestSystemRipwire, buildBoard, externalKey, inspectRipwire, parseArchXml, parseGoImports, parseGraphDoc,
+  assignLayers, bestSystemRipwire, buildBoard, externalKey, inspectRipwire, parseArchXml, parseGraphDoc,
   parseRules, renderBoard, ruleViolates, which, writeBaseline,
 } from "../src/engine.ts";
 
@@ -73,16 +73,7 @@ test("rules mirror ripwire: first layer wins, deny wins, allow is a whitelist", 
   }
 });
 
-test("Go imports parser and external key helpers", () => {
-  const src = `package a
-// import "ignored"
-import (
-  "example.com/x/b"
-  alias "example.com/x/c"
-)
-import "fmt"
-`;
-  assert.deepEqual(parseGoImports(src).sort(), ["example.com/x/b", "example.com/x/c", "fmt"]);
+test("external key helpers", () => {
   assert.equal(externalKey("react/jsx-runtime", "ts"), "react");
   assert.equal(externalKey("@scope/pkg/sub", "ts"), "@scope/pkg");
   assert.equal(externalKey("pkg.sub.mod", "py"), "pkg");
@@ -127,14 +118,17 @@ test("e2e Go fixture uses go list package edges", { skip: !hasRipwire || !hasGo 
   const dir = fixture({
     "go.mod": "module example.com/fix\n\ngo 1.22\n",
     "rules.txt": "layer a = a/\nlayer b = b/\ndeny a -> b\n",
-    "a/a.go": 'package a\n\nimport "example.com/fix/b"\n\nvar X = b.Y\n',
+    "a/a.go": 'package a\n\nimport "example.com/fix/b"\n\nvar raw = `import "example.com/fix/c"`\nvar rune = \'"\'\nvar X = b.Y\n',
     "b/b.go": "package b\n\nvar Y = 2\n",
+    "c/c.go": "package c\n\nvar Z = 3\n",
   });
   try {
     const m = buildBoard(dir, { rules: path.join(dir, "rules.txt"), lint: false });
     assert.equal(m.meta.go.method, "go list");
+    assert.equal(m.meta.go.parserErrors, 0);
     const goEdges = m.edges.filter((e: any) => e.lg === "go");
-    assert.equal(goEdges.length, 1);
+    assert.equal(goEdges.length, 1, "raw-string fake import must not become an edge");
+    assert.equal(m.files[goEdges[0].t].p, "b/b.go");
     assert.equal(goEdges[0].st, "forbidden");
     assert.equal(goEdges[0].vw, 1);
     assert.ok(Array.isArray(goEdges[0].tp) && goEdges[0].tp.length >= 1);

@@ -28,14 +28,15 @@ It is a **consumer of ripwire**, not a fork or replacement:
 | Files, LOC, symbols, complexity, fan-in/out | `ripwire --export=cc.json` |
 | Architecture violations, layers, rules, exceptions, Martin metrics | `ripwire --arch=<rules>` (optional `--baseline`) |
 | Non-Go resolved import edges | `ripwire --dump-graph --role=import` |
-| Go import edges | `go list -e -json ./...` when Go is installed; otherwise `--dump-graph` Go edges (package-expanded) |
+| Go import edges | `go list -e -json ./...` + official `go/parser` (bundled stdlib helper) when Go is installed; otherwise `--dump-graph` Go edges (package-expanded) |
 | Raw import specifiers and external counts | `ripwire --deps` |
 | Warnings | `ripwire --lint` (skip with `--no-lint`) |
 
 The plugin implements **no import resolver and no architecture rule dialect**.
 Rules stay in ripwire's own rule format; ripwire's verdicts are the authority.
-The only extra parser is a light Go import scan used solely to attribute `go list`
-package imports to individual importing files.
+For Go, the plugin uses the toolchain's `go list` and the official `go/parser`
+(via a small stdlib-only helper, `assets/go-imports.go`) to attribute imports
+to files. There is no regex import lexer.
 
 ## Requirements
 
@@ -45,7 +46,7 @@ package imports to individual importing files.
   `bb ripwire install` downloads pinned **v0.7.3** from
   `redhat-et/ripwire` GitHub Releases into BB's plugin data directory and
   verifies the published `.sha256` before installing.
-- Optional: Go toolchain (`go list`) for authoritative Go package edges.
+- Optional: Go toolchain (`go list` + `go/parser` helper) for authoritative Go package edges.
 - Node 22 runtime comes with BB. No Python requirement, no runtime npm
   dependency of this plugin.
 
@@ -111,9 +112,11 @@ bb ripwire board . --rules ripwire.rules --out docs/board.html
   If it is unavailable, `board` still renders metrics/lint but emits an explicit
   warning and the Methods panel says non-Go edges are missing — no silent empty
   graph and no fallback resolver pretending to be ripwire.
-- Go edges come from `go list` when available; when it is not, the board uses
+- Go edges come from `go list` plus the official `go/parser` helper when the
+  Go toolchain is available. When Go or the helper fails, the board uses
   `--dump-graph` Go edges and labels them as package-expanded (counts can exceed
-  file-to-file imports). Run Go gates with `go list` available.
+  file-to-file imports). Run Go gates with Go available; no regex import parser
+  is used.
 - External/unresolved counters for TS/JS, Python and Rust are heuristics from
   raw `--deps` specifiers (tsconfig alias prefixes and project modules are
   recognized). They are not per-edge specifier labels and are not used for
@@ -191,7 +194,8 @@ bb plugin publish --check --offline .
 ```
 
 For the e2e tests to run, a supported `ripwire` must be discoverable; otherwise
-those two tests skip. Go e2e also requires `go`.
+those two tests skip. Go e2e also requires `go` (it verifies `go list` +
+`go/parser`, including a raw string with a fake import).
 
 ## Release (maintainer)
 

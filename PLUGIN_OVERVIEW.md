@@ -14,7 +14,8 @@ Run a repo through ripwire and get one self-contained interactive HTML board:
 The plugin is a consumer, not a fork: it uses ripwire's `--arch` rule format
 and verdicts, `--dump-graph` edges, `--export` metrics, `--deps` and `--lint`.
 No import resolver or custom architecture rule dialect is added. Go edges use
-`go list` when the toolchain is present, with `--dump-graph` labelled fallback.
+`go list` + Go's official parser (`go/parser`) when the toolchain is present,
+with `--dump-graph` labelled fallback; no regex import scanning.
 No Python requirement and no runtime npm dependencies.
 
 Commands:

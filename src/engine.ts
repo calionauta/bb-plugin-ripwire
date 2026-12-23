@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -419,49 +419,35 @@ function loadGoList(root: string, paths: Set<string>): { pkgs: Dict[]; info: Dic
   return { pkgs, info };
 }
 
-function stripGoComments(src: string): string {
-  let out = "";
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i];
-    if (c === '"') {
-      out += c;
-      i++;
-      while (i < src.length) {
-        out += src[i];
-        if (src[i] === "\\") {
-          i++;
-          if (i < src.length) out += src[i];
-        } else if (src[i] === '"') break;
-        i++;
-      }
-    } else if (c === "`") {
-      out += c;
-      i++;
-      while (i < src.length && src[i] !== "`") {
-        out += src[i];
-        i++;
-      }
-      if (i < src.length) out += "`";
-    } else if (c === "/" && src[i + 1] === "/") {
-      while (i < src.length && src[i] !== "\n") i++;
-      if (i < src.length) out += "\n";
-    } else if (c === "/" && src[i + 1] === "*") {
-      i += 2;
-      while (i + 1 < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
-      i++;
-    } else out += c;
+function loadGoFileImports(root: string, files: string[], goBin: string): { imports: Record<string, string[]>; errors: number } | null {
+  if (!files.length) return { imports: {}, errors: 0 };
+  let tmp = "";
+  try {
+    const helper = readFileSync(new URL("../assets/go-imports.go", import.meta.url), "utf8");
+    tmp = mkdtempSync(path.join(tmpdir(), "ripwire-goimports-"));
+    writeFileSync(path.join(tmp, "go-imports.go"), helper);
+    const abs = files.map((f) => path.resolve(root, f));
+    const r = spawnSync(goBin, ["run", "go-imports.go"], {
+      cwd: tmp,
+      encoding: "utf8",
+      input: JSON.stringify({ files: abs }),
+      env: { ...process.env, GOWORK: "off" },
+      timeout: 120_000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    if (r.error || r.status !== 0) return null;
+    const doc = JSON.parse(r.stdout);
+    const imports: Record<string, string[]> = {};
+    for (let i = 0; i < files.length; i++) {
+      const raw = doc.imports?.[abs[i]];
+      imports[files[i]] = Array.isArray(raw) ? raw : [];
+    }
+    return { imports, errors: doc.errors ? Object.keys(doc.errors).length : 0 };
+  } catch {
+    return null;
+  } finally {
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
-  return out;
-}
-
-export function parseGoImports(src: string): string[] {
-  const clean = stripGoComments(src);
-  const out = new Set<string>();
-  for (const b of clean.matchAll(/\bimport\s*\(([\s\S]*?)\)/g)) {
-    for (const s of b[1].matchAll(/"([^"]+)"/g)) out.add(s[1]);
-  }
-  for (const s of clean.matchAll(/\bimport\s+(?:[\w.]+\s+)?"([^"]+)"/g)) out.add(s[1]);
-  return [...out];
 }
 
 export function externalKey(spec: string, lang: string): string {
@@ -481,7 +467,7 @@ export function externalKey(spec: string, lang: string): string {
   return s.split("/")[0];
 }
 
-function resolveGoViaList(root: string, paths: Set<string>, pkgs: Dict[]) {
+function resolveGoViaList(root: string, paths: Set<string>, pkgs: Dict[]): Dict | null {
   const local = new Map<string, Dict>();
   const modPaths = new Set<string>();
   let missingFiles = 0;
@@ -516,6 +502,11 @@ function resolveGoViaList(root: string, paths: Set<string>, pkgs: Dict[]) {
       });
     }
   }
+  const go = which("go");
+  if (!go) return null;
+  const goFiles = [...new Set([...local.values()].flatMap((P) => P.files as string[]))].sort();
+  const parsed = loadGoFileImports(root, goFiles, go);
+  if (!parsed) return null;
   const prefixes = [...modPaths];
   const edges: Dict[] = [];
   const seen = new Set<string>();
@@ -540,13 +531,7 @@ function resolveGoViaList(root: string, paths: Set<string>, pkgs: Dict[]) {
   for (const P of local.values()) {
     const parsedLocal = new Set<string>();
     for (const f of P.files) {
-      let text = "";
-      try {
-        text = readFileSync(path.join(root, f), "utf8");
-      } catch {
-        continue;
-      }
-      for (const raw of parseGoImports(text)) {
+      for (const raw of parsed.imports[f] || []) {
         if (raw === "C") continue;
         const Q = resolve(P, raw);
         if (Q) {
@@ -567,7 +552,7 @@ function resolveGoViaList(root: string, paths: Set<string>, pkgs: Dict[]) {
   }
   const unresCount = Object.values(unres).reduce((n, v) => n + v.length, 0);
   return { edges, unres, ext, stats: {
-    localPackages: local.size, missingFiles, inferred, unresolved: unresCount,
+    localPackages: local.size, missingFiles, inferred, unresolved: unresCount, parserErrors: parsed.errors,
     goModules: [...modPaths].join(","),
   } };
 }
@@ -837,22 +822,22 @@ export function buildBoard(root: string, opts: BuildOptions = {}): Dict {
   const hasGo = [...paths].some((p) => p.endsWith(".go"));
   if (hasGo) {
     const { pkgs, info } = loadGoList(root, paths);
-    if (info.method === "go list") {
-      const resolved = resolveGoViaList(root, paths, pkgs);
+    const resolved = info.method === "go list" ? resolveGoViaList(root, paths, pkgs) : null;
+    if (resolved) {
       goEdgesRaw.push(...resolved.edges);
-      for (const [src, specs] of Object.entries(resolved.unres)) for (const sp of specs) recordUnres(src, sp);
-      for (const [src, keys] of Object.entries(resolved.ext)) for (const k of keys) recordExt(src, k);
+      for (const [src, specs] of Object.entries(resolved.unres as Record<string, string[]>)) for (const sp of specs) recordUnres(src, sp);
+      for (const [src, keys] of Object.entries(resolved.ext as Record<string, string[]>)) for (const k of keys) recordExt(src, k);
       goUseList = true;
       Object.assign(goMeta, info, resolved.stats);
-    } else if (graph && [...graph.pairs].some((k: string) => {
+    } else if (graph && (info.method === "go list" || info.method === "fallback") && [...graph.pairs].some((k: string) => {
       const [a] = k.split("\0");
       return paths.has(a) && detectLang(a) === "go";
     })) {
       goGraphFallback = true;
       goMeta.method = "fallback (ripwire dump-graph, package-expanded)";
-      goMeta.reason = info.reason || "";
+      goMeta.reason = info.method === "go list" ? "Go parser helper failed" : (info.reason || "");
     } else {
-      goMeta.reason = info.reason || "go list unavailable and no Go edges in dump-graph";
+      goMeta.reason = info.method === "go list" ? "Go parser helper failed" : (info.reason || "go list unavailable and no Go edges in dump-graph");
     }
   }
 

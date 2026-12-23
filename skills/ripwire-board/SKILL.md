@@ -6,15 +6,16 @@ description: Scan a repository with ripwire and produce a self-contained HTML ar
 # Ripwire Board
 
 `bb ripwire board` runs the installed ripwire CLI, combines `--export=cc.json`,
-`--dump-graph --role=import`, `--arch`, `--lint` and `--deps` (plus `go list` for Go),
+`--dump-graph --role=import`, `--arch`, `--lint` and `--deps` (plus `go list` + `go/parser` for Go),
 and writes one self-contained HTML file. No server or external assets are needed to view it.
 
 ## Requirements
 
 - ripwire **>= 0.7.2** (`--dump-graph --role=import` is the edge authority for non-Go languages).
 - Go files additionally use the local `go` toolchain (`go list -e -json ./...`, authoritative
-  package edges). If `go` is unavailable, the board falls back to ripwire's dump-graph Go edges
-  and labels them package-expanded.
+  package edges, and the official `go/parser` for per-file imports via a bundled stdlib-only
+  helper). If `go` or the helper is unavailable, the board falls back to ripwire's dump-graph Go
+  edges and labels them package-expanded.
 - Prefer the cached, sha256-verified release when no system binary is installed:
 
 | Command | Effect |
@@ -44,8 +45,9 @@ Optional lint pass-through to `ripwire --lint`: `--lint-select LIST`, `--lint-ig
 
 - Edges for TS/JS, Python, Rust and other non-Go languages come from ripwire `--dump-graph`; the
   plugin no longer parses source imports itself, so it cannot conflict with ripwire's resolver.
-- Go edges are package-level via `go list`; arch rows are folded per file without multiplying by
-  package size. Without `go`, dump-graph edges are used and the board labels the method.
+- Go edges use `go list` + official `go/parser`; arch rows are folded per file without
+  multiplying by package size. No regex import lexer is used. Without `go` (or if the helper
+  fails), dump-graph Go edges are used and the board labels the method as package-expanded.
 - External/unresolved counters for non-Go languages are heuristics from raw `--deps` specifiers
   (tsconfig alias prefixes and project module names are recognized). Go counters come from `go list`.
 - If ripwire lacks `--dump-graph` the board still renders file metrics, arch and lint, but prints a
