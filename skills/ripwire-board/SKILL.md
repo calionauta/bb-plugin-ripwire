@@ -7,7 +7,7 @@ description: Scan a repository with ripwire and produce a self-contained HTML ar
 
 `bb ripwire board` runs the installed ripwire CLI, combines `--export=cc.json`,
 `--dump-graph --role=import`, `--arch`, `--lint` and `--deps` (plus `go list` + `go/parser` for Go),
-and writes one self-contained HTML file. No server or external assets are needed to view it.
+and writes one self-contained HTML file. No server or external assets are needed to view it. The board opens in flat 2D by default; its optional **2.5D** button adds an isometric Canvas 2D presentation view (layers as slabs, modules nested, files extruded by Height/LOC, curved wires, PNG poster export) backed by the same data, Inspect panel and tables. The sidebar page adds **Board** and **Map** tabs plus project switching with an animated loading state.
 The same plugin also adds a **Ripwire** sidebar page with **Board** and **Map** tabs: the Map tab
 renders ripwire's own `--html` call graph, and the board auto-detects a repository rules file
 (`.ripwire.rules`, `ripwire.rules`, `ripwire.arch.rules`, `.ripwire/arch.rules`) with on-demand refresh.

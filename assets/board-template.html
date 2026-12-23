@@ -37,6 +37,7 @@ select{background:#12202a;border:1px solid var(--line);color:var(--fg);border-ra
 .seg button.on{background:#20414a;color:#e6faf6}
 .btn{background:#152530;border:1px solid var(--line);color:var(--fg2);border-radius:6px;padding:4px 8px;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 .btn:hover,.seg button:hover{color:#fff;border-color:var(--line2)}
+.btn[hidden],#exportPng[hidden]{display:none}
 .chips{display:none;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 12px;background:#101920;border-bottom:1px solid var(--line);flex:none;font-size:11px}
 .chips.on{display:flex}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--fg2);background:#1a2a35;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
@@ -184,6 +185,7 @@ footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:
     <div class="controls">
       <span class="search"><input id="search" type="search" placeholder="Filter files…" aria-label="Filter files by path or layer" autocomplete="off"><kbd>/</kbd></span>
       <span class="seg" role="group" aria-label="File scope"><button type="button" data-scope="code" class="on">Code</button><button type="button" data-scope="all">All</button></span>
+      <span class="seg" role="group" aria-label="Board view mode"><button type="button" data-mode="flat" class="on" title="Flat 2D working board">2D</button><button type="button" data-mode="iso" title="Optional 2.5D isometric presentation view">2.5D</button></span>
       <label class="ctl">Wires <select id="wires"><option value="focus">Focus</option><option value="all">All</option><option value="off">Off</option></select></label>
       <label class="ctl">Height <select id="height">
         <option value="loc">Lines of code</option><option value="sym">Symbols</option><option value="cx">Complexity (cx)</option>
@@ -193,6 +195,7 @@ footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:
         <option value="conf">Conformance</option><option value="loc">Lines of code</option><option value="sym">Symbols</option>
         <option value="cx">Complexity (cx)</option><option value="churn">Churn</option><option value="fout">Fan-out (cc)</option><option value="fin">Fan-in (cc)</option>
       </select></label>
+      <button type="button" class="btn" id="exportPng" hidden title="Download the 2.5D board as a PNG poster">Export PNG</button>
       <button type="button" class="btn" id="export" title="Download the resolved model as JSON">Export JSON</button>
     </div>
   </header>
@@ -238,7 +241,7 @@ const STATUS = {
 const STATE = {
   height: 'loc', color: 'conf', wires: 'focus', scope: 'code',
   layerFocus: null, search: '', tab: 'overview', sel: null, hover: null, hist: [],
-  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: ''
+  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: '', mode: 'flat'
 };
 
 const BY_PATH = new Map();
@@ -261,8 +264,11 @@ const LAYER_BY_NAME = new Map(D.layers.map(l => [l.name, l]));
 
 // ------------------------------------------------------------ canvas / layout
 const CELL_W = 30, CELL_H = 36, BLD_W = 19, HEAD_H = 46, DIST_PAD = 10, GAP = 12, PAD = 12;
-let canvas = null, ctx = null, layout = null, scopeIdx = [];
+let canvas = null, ctx = null, layout = null, iso = null, scopeIdx = [];
 let drawRaf = 0, resizeRaf = 0;
+const ISO_AX = 0.8660254, ISO_AY = 0.5, ISO_AZ = 1;
+const ISO_TW = 12, ISO_GAP = 6, ISO_CELL = ISO_TW + ISO_GAP;
+const ISO_TOP_BAND = 96;
 const maxCache = {};
 const PIXEL_CAP = 42e6;
 
@@ -275,7 +281,7 @@ function refreshScope() {
     for (const i of scopeIdx) m = Math.max(m, FILES[i][k] || 0);
     maxCache[k] = m || 1;
   }
-  buildLayout();
+  if (STATE.mode === 'iso') buildIsoLayout(); else buildLayout();
   updateCanvasAria();
 }
 
@@ -386,7 +392,528 @@ function neighborSet(i) {
   return s;
 }
 
+
+// ------------------------------------------------------------ 2.5D isometric layout / render
+function moduleKeyFor(i) {
+  const segs = FILES[i].p.split('/');
+  segs.pop();
+  if (!segs.length) return '.';
+  return segs.slice(0, Math.min(3, segs.length)).join('/');
+}
+function moduleDisplayName(name) {
+  if (name === '.') return 'root files';
+  const parts = name.split('/');
+  return parts.slice(-2).join('/');
+}
+
+function buildIsoLayout() {
+  if (!canvas) return;
+  const avail = Math.max(300, Math.floor($('boardWrap').clientWidth || 900));
+  const pri = {err: 0, exc: 1, warn: 2, ok: 3, offmap: 4};
+  const groups = [];
+  for (const name of D.layerOrder) {
+    const fs = scopeIdx.filter(i => FILES[i].layer === name);
+    if (fs.length) groups.push({name, files: fs});
+  }
+  const layers = [];
+  for (const g of groups) {
+    g.files.sort((a, b) => {
+      const d = (pri[FILES[a].status] ?? 9) - (pri[FILES[b].status] ?? 9);
+      return d || FILES[a].p.localeCompare(FILES[b].p);
+    });
+    const byMod = new Map();
+    for (const fi of g.files) {
+      const key = moduleKeyFor(fi);
+      if (!byMod.has(key)) byMod.set(key, []);
+      byMod.get(key).push(fi);
+    }
+    const modules = [];
+    for (const [key, files] of byMod) {
+      const n = files.length;
+      const cols = Math.max(1, Math.min(7, Math.ceil(Math.sqrt(n * 1.35))));
+      const rows = Math.ceil(n / cols);
+      const pad = 6, labelD = 16, modGap = 8;
+      const innerW = cols * ISO_CELL - ISO_GAP;
+      const innerD = rows * ISO_CELL - ISO_GAP;
+      modules.push({
+        name: key, files, cols, rows, pad, labelD,
+        w: Math.max(48, innerW + pad * 2),
+        d: innerD + pad * 2 + labelD,
+      });
+    }
+    modules.sort((a, b) => a.name.localeCompare(b.name));
+    const maxLayerW = Math.min(215, Math.max(92, Math.sqrt(g.files.length) * 24));
+    let mx = 8, my = 8, rowD = 0, usedW = 0;
+    const placed = [];
+    for (const m of modules) {
+      if (mx > 8 && mx + m.w > maxLayerW + 8) { mx = 8; my += rowD + 8; rowD = 0; }
+      const x = mx, y = my;
+      placed.push({...m, x, y});
+      mx += m.w + 8;
+      rowD = Math.max(rowD, m.d);
+      usedW = Math.max(usedW, x + m.w);
+    }
+    const w = Math.max(72, usedW + 8);
+    const d = Math.max(50, my + rowD + 8);
+    for (const m of placed) {
+      m.tiles = m.files.map((fi, k) => ({
+        fi,
+        x: m.x + m.pad + (k % m.cols) * ISO_CELL,
+        y: m.y + m.pad + m.labelD + Math.floor(k / m.cols) * ISO_CELL,
+        z0: 3,
+        z1: 3 + heightOf(fi),
+      }));
+    }
+    layers.push({name: g.name, files: g.files, w, d, modules: placed, offmap: g.name === '(unplaced)', ...layerVisStats(g.files)});
+  }
+
+  const sceneMaxW = 285, margin = 12, gap = 28;
+  let lx = margin, ly = margin, lrowD = 0;
+  for (const l of layers) {
+    if (lx > margin && lx + l.w > sceneMaxW + margin) { lx = margin; ly += lrowD + gap; lrowD = 0; }
+    l.x = lx; l.y = ly;
+    lx += l.w + gap;
+    lrowD = Math.max(lrowD, l.d);
+    for (const m of l.modules) {
+      m.x += l.x; m.y += l.y;
+      for (const t of m.tiles) { t.x += l.x; t.y += l.y; }
+    }
+  }
+  const tileByFile = new Map();
+  for (const l of layers) for (const m of l.modules) for (const t of m.tiles) tileByFile.set(t.fi, {tile: t, layer: l, module: m});
+
+  let minPx = Infinity, maxPx = -Infinity, minPy = Infinity, maxPy = -Infinity;
+  const track = (x, y, z) => {
+    const px = (x - y) * ISO_AX, py = (x + y) * ISO_AY - z * ISO_AZ;
+    if (px < minPx) minPx = px; if (px > maxPx) maxPx = px;
+    if (py < minPy) minPy = py; if (py > maxPy) maxPy = py;
+  };
+  for (const l of layers) {
+    for (const [cx, cy] of [[l.x, l.y], [l.x + l.w, l.y], [l.x + l.w, l.y + l.d], [l.x, l.y + l.d]]) { track(cx, cy, -5); track(cx, cy, 0); }
+    for (const m of l.modules) {
+      for (const [cx, cy] of [[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.d], [m.x, m.y + m.d]]) { track(cx, cy, 0); track(cx, cy, 3); }
+      for (const t of m.tiles) {
+        for (const [cx, cy] of [[t.x, t.y], [t.x + ISO_TW, t.y], [t.x + ISO_TW, t.y + ISO_TW], [t.x, t.y + ISO_TW]]) { track(cx, cy, t.z0); track(cx, cy, t.z1); }
+      }
+    }
+  }
+  if (!Number.isFinite(minPx)) {
+    iso = {w: avail, h: 240, ox: 24, oy: ISO_TOP_BAND + 10, scale: 1, layers: [], tileByFile, topBand: ISO_TOP_BAND};
+    return;
+  }
+  const spanX = Math.max(1, maxPx - minPx), spanY = Math.max(1, maxPy - minPy);
+  let scale = Math.min(1.15, (avail - 28) / spanX);
+  if (scale < 0.55) scale = 0.55;
+  const heightScale = Math.min(1.15, 900 / Math.max(spanY, 1));
+  if (heightScale < scale) scale = Math.max(0.5, heightScale);
+  const contentW = spanX * scale + 28;
+  const w = Math.max(avail, contentW);
+  const h = Math.max(240, spanY * scale + ISO_TOP_BAND + 20);
+  const ox = (w - spanX * scale) / 2 - minPx * scale;
+  const oy = ISO_TOP_BAND + 10 - minPy * scale;
+  iso = {w, h, ox, oy, scale, layers, tileByFile, topBand: ISO_TOP_BAND};
+}
+
+function isoPt(x, y, z) {
+  const s = iso.scale;
+  return [iso.ox + (x - y) * ISO_AX * s, iso.oy + (x + y) * ISO_AY * s - z * ISO_AZ * s];
+}
+
+function rgbTuple(c) {
+  if (c[0] === '#') {
+    const h = c.slice(1);
+    if (h.length === 3) return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16)];
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  const m = c.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+  return m ? [+m[1], +m[2], +m[3]] : [120, 140, 155];
+}
+function shadeColor(c, factor) {
+  const [r, g, b] = rgbTuple(c);
+  const f = v => clamp(Math.round(v * factor), 0, 255);
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+function isoFace(pts, fill, stroke, lineWidth = 0.7, dash = null) {
+  if (!pts.length) return;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    if (dash) ctx.setLineDash(dash);
+    ctx.stroke();
+    if (dash) ctx.setLineDash([]);
+  }
+}
+function isoBox(x0, x1, y0, y1, z0, z1, opt) {
+  const P = isoPt;
+  const top = [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)];
+  const right = [P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z0)];
+  const left = [P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)];
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.02, opt.alpha ?? 1);
+  isoFace(right, opt.sideRight || null, opt.stroke, opt.lineWidth, opt.dash);
+  isoFace(left, opt.sideLeft || null, opt.stroke, opt.lineWidth, opt.dash);
+  isoFace(top, opt.top || null, opt.stroke, opt.lineWidth, opt.dash);
+  ctx.restore();
+}
+function isoTopOutline(t, color, lineWidth) {
+  const P = isoPt;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  const pts = [P(t.x, t.y, t.z1), P(t.x + ISO_TW, t.y, t.z1), P(t.x + ISO_TW, t.y + ISO_TW, t.z1), P(t.x, t.y + ISO_TW, t.z1)];
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+}
+function sortedIsoLayers() {
+  return [...iso.layers].sort((a, b) => (a.x + a.w / 2 + a.y + a.d / 2) - (b.x + b.w / 2 + b.y + b.d / 2));
+}
+function isoPick(sx, sy) {
+  if (!iso) return {kind: 'empty'};
+  if (sx < 0 || sy < 0 || sx > iso.w || sy > iso.h) return {kind: 'empty'};
+  const u = (sx - iso.ox) / (ISO_AX * iso.scale);
+  const v = (sy - iso.oy) / (ISO_AY * iso.scale);
+  const x0 = (u + v) / 2;
+  const y0 = (v - u) / 2;
+  const DZ = 2 * ISO_AY / ISO_AZ;
+  let best = null, bestT = -Infinity;
+  for (const l of iso.layers) for (const m of l.modules) for (const t of m.tiles) {
+    let lo = -Infinity, hi = Infinity;
+    const slab = (origin, dir, mn, mx) => {
+      if (!dir) return origin >= mn && origin <= mx;
+      let a = (mn - origin) / dir, b = (mx - origin) / dir;
+      if (a > b) { const tmp = a; a = b; b = tmp; }
+      lo = Math.max(lo, a); hi = Math.min(hi, b);
+      return lo <= hi;
+    };
+    if (!slab(x0, 1, t.x, t.x + ISO_TW)) continue;
+    if (!slab(y0, 1, t.y, t.y + ISO_TW)) continue;
+    if (!slab(0, DZ, t.z0, t.z1)) continue;
+    if (hi < 0) continue;
+    if (hi > bestT) { bestT = hi; best = {kind: 'file', fi: t.fi, m, l}; }
+  }
+  if (best) return best;
+  for (const l of iso.layers) {
+    if (x0 >= l.x && x0 <= l.x + l.w && y0 >= l.y && y0 <= l.y + l.d) return {kind: 'district', d: l};
+  }
+  return {kind: 'empty'};
+}
+function isoTilePoint(fi, factor = 0.72) {
+  const rec = iso.tileByFile.get(fi);
+  if (!rec) return null;
+  const t = rec.tile;
+  return isoPt(t.x + ISO_TW / 2, t.y + ISO_TW / 2, t.z0 + (t.z1 - t.z0) * factor);
+}
+
+function drawIsoLabels() {
+  const P = isoPt;
+  const layers = sortedIsoLayers();
+  for (const l of layers) {
+    const dim = (STATE.layerFocus && l.name !== STATE.layerFocus) ? 0.35 : 1;
+    for (const m of l.modules) {
+      const [mx, my] = P(m.x + m.pad, m.y + m.pad + 4, 3);
+      ctx.save();
+      ctx.globalAlpha = dim;
+      ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      const maxW = Math.max(42, (m.w + m.d) * 0.42 * iso.scale);
+      const label = fitText(moduleDisplayName(m.name) + ` (${m.files.length})`, maxW);
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(9,15,20,.86)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, mx, my);
+      ctx.fillStyle = l.offmap ? '#8ea0b0' : '#9db5c5';
+      ctx.fillText(label, mx, my);
+      ctx.restore();
+    }
+  }
+  for (const l of layers) {
+    const dim = (STATE.layerFocus && l.name !== STATE.layerFocus) ? 0.55 : 1;
+    const [px, py] = P(l.x + 8, l.y + 8, 6);
+    ctx.save();
+    ctx.globalAlpha = dim;
+    ctx.font = '600 11px system-ui,-apple-system,"Segoe UI",sans-serif';
+    const title = layerLabel(l.name);
+    const metaBits = [`${l.files.length} file${l.files.length === 1 ? '' : 's'}`, `${fmt(l.loc)} LOC`];
+    if (l.err) metaBits.push(`${l.err} err`);
+    if (l.exc) metaBits.push(`${l.exc} exc`);
+    if (l.warn) metaBits.push(`${l.warn} warn`);
+    if (HAS_RULES && l.I != null) metaBits.push(`I ${l.I.toFixed(2)}`);
+    const meta = metaBits.join(' · ');
+    ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+    const metaW = ctx.measureText(meta).width;
+    ctx.font = '600 11px system-ui,-apple-system,"Segoe UI",sans-serif';
+    const titleW = ctx.measureText(title).width;
+    const pw = Math.max(titleW, metaW) + 16;
+    const ph = 30;
+    ctx.fillStyle = 'rgba(9,15,20,.86)';
+    rr(px - 6, py - 20, pw, ph, 6);
+    ctx.fill();
+    ctx.strokeStyle = l.offmap ? '#3b4d5c' : '#2f4655';
+    ctx.lineWidth = 1;
+    if (l.offmap) ctx.setLineDash([3, 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = l.offmap ? '#c2ced9' : '#e7f0f6';
+    ctx.fillText(title, px + 2, py - 7);
+    ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.fillStyle = '#9bb0bf';
+    ctx.fillText(meta, px + 2, py + 4);
+    ctx.restore();
+  }
+}
+
+function drawIsoLegend() {
+  if (!iso || !ctx) return;
+  const panelX = 12, panelY = 10, panelW = Math.min(iso.w - 24, 760);
+  const items = [];
+  const okLabel = HAS_RULES ? 'Follows rules' : 'Lint-clean';
+  items.push({type: 'sw', color: STATUS.ok.color, label: okLabel});
+  items.push({type: 'sw', color: STATUS.warn.color, label: 'Has warnings'});
+  items.push({type: 'sw', color: STATUS.err.color, label: 'Has errors'});
+  items.push({type: 'sw', color: STATUS.exc.color, label: 'Exception'});
+  items.push({type: 'sw', color: STATUS.offmap.color, label: 'Off the map'});
+  items.push({type: 'ln', color: '#4fb8ac', label: 'allowed'});
+  items.push({type: 'ln', color: '#ff6f6f', label: 'forbidden'});
+  items.push({type: 'ln', color: '#b08ae6', label: 'baselined'});
+  items.push({type: 'ln', color: '#7f8b99', label: 'off map wire'});
+  ctx.save();
+  ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+  let rowY = 0, curX = 0;
+  const placed = [];
+  for (const item of items) {
+    const swW = item.type === 'ln' ? 16 : 9;
+    const iw = swW + 4 + ctx.measureText(item.label).width;
+    if (curX > 0 && curX + iw > panelW - 24) { curX = 0; rowY += 14; }
+    placed.push({item, x: curX, y: rowY, swW});
+    curX += iw + 12;
+  }
+  const panelH = 44 + rowY + 19;
+  ctx.fillStyle = 'rgba(9,15,20,.88)';
+  rr(panelX, panelY, panelW, panelH, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#263a47';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '600 12px system-ui,-apple-system,"Segoe UI",sans-serif';
+  ctx.fillStyle = '#e7f0f6';
+  ctx.fillText(fitText(`${D.name} · 2.5D presentation`, panelW - 24), panelX + 12, panelY + 15);
+  const hs = [...$('height').options].find(o => o.value === STATE.height)?.text || STATE.height;
+  ctx.font = '9.5px system-ui,-apple-system,"Segoe UI",sans-serif';
+  ctx.fillStyle = '#93a9b9';
+  const sub = `${scopeIdx.length} files · ${fmt(TOT.loc)} LOC · ${fmt(TOT.errors)} errors · ${fmt(TOT.warnings)} warnings · ${fmt(TOT.exceptions)} exceptions · height ${hs} · depth layer ⊃ module ⊃ file`;
+  ctx.fillText(fitText(sub, panelW - 24), panelX + 12, panelY + 31);
+  ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
+  for (const p of placed) {
+    const ix = panelX + 12 + p.x, iy = panelY + 49 + p.y;
+    if (p.item.type === 'sw') {
+      ctx.fillStyle = p.item.color;
+      ctx.fillRect(ix, iy - 3.5, 8, 7);
+    } else {
+      ctx.strokeStyle = p.item.color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ix, iy);
+      ctx.lineTo(ix + 15, iy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#b6c9d7';
+    ctx.fillText(p.item.label, ix + p.swW + 4, iy + 0.5);
+  }
+  ctx.restore();
+}
+
+function drawIso() {
+  if (!iso || !ctx) return;
+  const W = iso.w, H = iso.h;
+  let pxScale = Math.min(2, window.devicePixelRatio || 1);
+  if (W * H * pxScale * pxScale > PIXEL_CAP) pxScale = Math.max(0.6, Math.sqrt(PIXEL_CAP / (W * H)));
+  const pw = Math.max(1, Math.round(W * pxScale)), ph = Math.max(1, Math.round(H * pxScale));
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(pxScale, 0, 0, pxScale, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0f171d';
+  ctx.fillRect(0, 0, W, H);
+
+  const q = STATE.search.trim().toLowerCase();
+  const sel = STATE.sel, hov = STATE.hover, focus = STATE.layerFocus;
+  const selNeighbors = sel != null ? neighborSet(sel) : null;
+  const dimOf = i => {
+    let d = 1;
+    if (focus && FILES[i].layer !== focus) d *= 0.24;
+    if (q && !matchesQuery(i)) d *= 0.15;
+    if (sel != null && i !== sel && !selNeighbors.has(i)) d *= 0.46;
+    return d;
+  };
+  const layers = sortedIsoLayers();
+  for (const l of layers) {
+    const ldim = (focus && l.name !== focus) ? 0.32 : 1;
+    const off = l.offmap;
+    isoBox(l.x, l.x + l.w, l.y, l.y + l.d, -5, 0, {
+      top: off ? '#101a21' : '#14232d',
+      sideRight: off ? '#0c141a' : '#0c151c',
+      sideLeft: off ? '#0e171e' : '#101b23',
+      stroke: off ? '#425563' : (focus === l.name ? '#4f8e98' : '#2a4050'),
+      lineWidth: off ? 1.1 : 1,
+      dash: off ? [5, 4] : null,
+      alpha: ldim,
+    });
+    if (focus === l.name) {
+      const topPts = [isoPt(l.x, l.y, 0), isoPt(l.x + l.w, l.y, 0), isoPt(l.x + l.w, l.y + l.d, 0), isoPt(l.x, l.y + l.d, 0)];
+      ctx.save(); ctx.globalAlpha = 0.75; ctx.strokeStyle = '#6ac9bd'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(topPts[0][0], topPts[0][1]);
+      for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i][0], topPts[i][1]);
+      ctx.closePath(); ctx.stroke(); ctx.restore();
+    }
+    const modules = [...l.modules].sort((a, b) => (a.x + a.w / 2 + a.y + a.d / 2) - (b.x + b.w / 2 + b.y + b.d / 2));
+    for (const m of modules) {
+      const mdim = ldim * (focus && l.name !== focus ? 0.55 : 1);
+      isoBox(m.x, m.x + m.w, m.y, m.y + m.d, 0, 3, {
+        top: off ? '#121d25' : '#182a35',
+        sideRight: off ? '#0d161c' : '#101e27',
+        sideLeft: off ? '#0f1920' : '#13232d',
+        stroke: off ? '#445866' : '#2d4756',
+        lineWidth: 0.8,
+        dash: off ? [4, 3] : null,
+        alpha: mdim,
+      });
+      const tiles = [...m.tiles].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      for (const t of tiles) {
+        const fi = t.fi;
+        const dim = dimOf(fi);
+        if (dim <= 0.02) continue;
+        const f = FILES[fi], col = colorOf(fi);
+        const isSel = fi === sel, isHov = fi === hov;
+        const statusEdge = f.status === 'err' || f.status === 'exc' || f.status === 'warn';
+        isoBox(t.x, t.x + ISO_TW, t.y, t.y + ISO_TW, t.z0, t.z1, {
+          top: col,
+          sideRight: shadeColor(col, 0.60),
+          sideLeft: shadeColor(col, 0.76),
+          stroke: (STATE.color !== 'conf' && statusEdge) ? STATUS[f.status].color : shadeColor(col, 0.42),
+          lineWidth: STATE.color !== 'conf' && statusEdge ? 1.1 : 0.6,
+          alpha: Math.max(0.05, dim),
+        });
+        if (statusEdge) {
+          const [cx, cy] = isoPt(t.x + ISO_TW / 2, t.y + ISO_TW / 2, t.z1);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.15, dim);
+          ctx.fillStyle = f.status === 'err' ? '#ffd2d2' : f.status === 'exc' ? '#eadfff' : '#fff0c2';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (isSel) {
+          isoTopOutline(t, '#7bd6cb', 3);
+          isoTopOutline(t, '#ffffff', 1);
+        } else if (isHov) {
+          isoTopOutline(t, '#e2f4f2', 1.6);
+        }
+      }
+    }
+  }
+
+  // Curved wires above the isometric tiles.
+  ctx.lineCap = 'round';
+  for (const e of EDGES_SORTED) {
+    const ws = wireStyle(e);
+    if (!ws) continue;
+    const p1 = isoTilePoint(e.f, 0.9);
+    if (!p1) continue;
+    const ts = edgeTargets(e);
+    let sx = 0, sy = 0, n = 0;
+    for (const ti of ts) { const p = isoTilePoint(ti, 0.72); if (p) { sx += p[0]; sy += p[1]; n++; } }
+    if (!n) continue;
+    const x2 = sx / n, y2 = sy / n, x1 = p1[0], y1 = p1[1];
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const lift = Math.min(76, 14 + len * 0.24);
+    ctx.save();
+    ctx.globalAlpha = ws.alpha;
+    ctx.strokeStyle = ws.color;
+    ctx.lineWidth = ws.width;
+    if (ws.dash) ctx.setLineDash(ws.dash);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 - lift, x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawIsoLabels();
+  if (!scopeIdx.length) {
+    ctx.fillStyle = '#8fa4b4';
+    ctx.font = '13px system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('No files match this scope.', 24, ISO_TOP_BAND + 40);
+  }
+  drawIsoLegend();
+}
+
+function wireStyle(e) {
+  const sf = FILES[e.f], tf = FILES[e.t];
+  if (STATE.scope !== 'all' && (!sf.code || !tf.code)) return null;
+  const sel = STATE.sel, hov = STATE.hover, focus = STATE.layerFocus;
+  const incidentSel = sel != null && edgeTouches(e, sel);
+  const incidentHov = hov != null && edgeTouches(e, hov);
+  const layerIncident = !!focus && (sf.layer === focus || tf.layer === focus);
+  const dev = e.st === 'forbidden' || e.st === 'exc';
+  let show = false, alpha = 0, width = 1, dash = null;
+  if (STATE.wires === 'off') {
+    show = false;
+  } else if (STATE.wires === 'focus') {
+    if (dev) {
+      show = true;
+      alpha = e.st === 'forbidden' ? 0.86 : 0.70;
+      width = e.st === 'forbidden' ? 1.7 : 1.4;
+      dash = e.st === 'exc' ? [4, 3] : null;
+    } else if (incidentSel) {
+      show = true; alpha = 0.95; width = 1.4;
+    } else if (incidentHov) {
+      show = true; alpha = 0.72; width = 1.2;
+    } else if (layerIncident) {
+      show = true; alpha = 0.34; width = 1;
+    }
+  } else {
+    show = true;
+    if (e.st === 'forbidden') { alpha = 0.86; width = 1.8; }
+    else if (e.st === 'exc') { alpha = 0.66; width = 1.4; dash = [4, 3]; }
+    else if (e.st === 'offmap') { alpha = 0.10; width = 0.8; dash = [2, 4]; }
+    else if (e.st === 'intra') { alpha = 0.10; width = 0.8; }
+    else { alpha = 0.20; width = 1; }
+    if (incidentSel || incidentHov) { alpha = Math.max(alpha, 0.9); width = Math.max(width, 1.5); dash = null; }
+    if (focus && !layerIncident && !incidentSel && !incidentHov) alpha = Math.min(alpha, 0.06);
+  }
+  if (!show) return null;
+  if (focus && !layerIncident && !incidentSel && !incidentHov) alpha *= 0.25;
+  const q = STATE.search.trim().toLowerCase();
+  if (q && !matchesQuery(e.f) && !edgeTargets(e).some(matchesQuery)) alpha *= 0.15;
+  if (alpha < 0.015) return null;
+  return {
+    alpha, width, dash,
+    color: e.st === 'forbidden' ? '#ff6f6f' : e.st === 'exc' ? '#b08ae6' : e.st === 'offmap' ? '#7f8b99' : '#4fb8ac',
+  };
+}
+
 function draw() {
+  if (STATE.mode === 'iso') { drawIso(); return; }
+  drawFlat();
+}
+
+function drawFlat() {
   if (!layout || !ctx) return;
   const W = layout.w, H = layout.h;
   let scale = Math.min(2, window.devicePixelRatio || 1);
@@ -468,52 +995,18 @@ function draw() {
   };
   ctx.lineCap = 'round';
   for (const e of EDGES_SORTED) {
-    const sf = FILES[e.f], tf = FILES[e.t];
-    if (STATE.scope !== 'all' && (!sf.code || !tf.code)) continue;
-    const incidentSel = sel != null && edgeTouches(e, sel);
-    const incidentHov = hov != null && edgeTouches(e, hov);
-    const layerIncident = !!focus && (sf.layer === focus || tf.layer === focus);
-    const dev = e.st === 'forbidden' || e.st === 'exc';
-    let show = false, alpha = 0, width = 1, dash = null;
-    if (STATE.wires === 'off') {
-      show = false;
-    } else if (STATE.wires === 'focus') {
-      if (dev) {
-        show = true;
-        alpha = e.st === 'forbidden' ? 0.86 : 0.70;
-        width = e.st === 'forbidden' ? 1.7 : 1.4;
-        dash = e.st === 'exc' ? [4, 3] : null;
-      } else if (incidentSel) {
-        show = true; alpha = 0.95; width = 1.4;
-      } else if (incidentHov) {
-        show = true; alpha = 0.72; width = 1.2;
-      } else if (layerIncident) {
-        show = true; alpha = 0.34; width = 1;
-      }
-    } else {
-      show = true;
-      if (e.st === 'forbidden') { alpha = 0.86; width = 1.8; }
-      else if (e.st === 'exc') { alpha = 0.66; width = 1.4; dash = [4, 3]; }
-      else if (e.st === 'offmap') { alpha = 0.10; width = 0.8; dash = [2, 4]; }
-      else if (e.st === 'intra') { alpha = 0.10; width = 0.8; }
-      else { alpha = 0.20; width = 1; }
-      if (incidentSel || incidentHov) { alpha = Math.max(alpha, 0.9); width = Math.max(width, 1.5); dash = null; }
-      if (focus && !layerIncident && !incidentSel && !incidentHov) alpha = Math.min(alpha, 0.06);
-    }
-    if (!show) continue;
-    if (focus && !layerIncident && !incidentSel && !incidentHov) alpha *= 0.25;
-    if (q && !matchesQuery(e.f) && !edgeTargets(e).some(matchesQuery)) alpha *= 0.15;
-    if (alpha < 0.015) continue;
+    const ws = wireStyle(e);
+    if (!ws) continue;
     const [x1, y1] = pt(e.f), [x2, y2] = ptTarget(e);
     if (![x1, y1, x2, y2].every(Number.isFinite)) continue;
     const len = Math.hypot(x2 - x1, y2 - y1) || 1;
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2 - Math.min(34, len * 0.12);
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = e.st === 'forbidden' ? '#ff6f6f' : e.st === 'exc' ? '#b08ae6' : e.st === 'offmap' ? '#7f8b99' : '#4fb8ac';
-    ctx.lineWidth = width;
-    if (dash) ctx.setLineDash(dash);
+    ctx.globalAlpha = ws.alpha;
+    ctx.strokeStyle = ws.color;
+    ctx.lineWidth = ws.width;
+    if (ws.dash) ctx.setLineDash(ws.dash);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.quadraticCurveTo(mx, my, x2, y2);
@@ -595,10 +1088,22 @@ function scheduleDraw() {
 }
 function updateCanvasAria() {
   if (!canvas) return;
+  if (STATE.mode === 'iso') {
+    canvas.setAttribute('aria-label', `Architecture board, 2.5D presentation view: ${scopeIdx.length} files in ${iso ? iso.layers.length : 0} layer slabs and ${iso ? iso.layers.reduce((n, l) => n + l.modules.length, 0) : 0} module trays; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
+    return;
+  }
   canvas.setAttribute('aria-label', `Architecture board: ${scopeIdx.length} files in ${layout ? layout.dists.length : 0} districts; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
 }
 
 function hitTest(ev) {
+  if (STATE.mode === 'iso') {
+    const rect = canvas.getBoundingClientRect();
+    return isoPick(ev.clientX - rect.left, ev.clientY - rect.top);
+  }
+  return hitTestFlat(ev);
+}
+
+function hitTestFlat(ev) {
   if (!layout) return null;
   const rect = canvas.getBoundingClientRect();
   const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
@@ -684,7 +1189,7 @@ function renderLegend() {
     <span class="leg"><i class="ln" style="background:#b08ae6"></i>baselined</span>
     <span class="leg"><i class="ln" style="background:#7f8b99"></i>off map</span>
     <span class="sep">|</span>
-    <span class="hint">Height = <b>${esc(hs)}</b> · Color = <b>${esc(cs)}</b> · Click building to inspect · district header to focus · <kbd>/</kbd> search</span>`;
+    <span class="hint">${STATE.mode === 'iso' ? '2.5D presentation · depth = layer ⊃ module ⊃ file · ' : ''}Height = <b>${esc(hs)}</b> · Color = <b>${esc(cs)}</b> · Click building to inspect · district header to focus · <kbd>/</kbd> search</span>`;
 }
 
 // ------------------------------------------------------------ overview
@@ -756,6 +1261,7 @@ function limitsHTML() {
       ${m.unsupportedDirectives ? `<li>${fmt(m.unsupportedDirectives)} raw directive${m.unsupportedDirectives === 1 ? '' : 's'} in other languages not resolved (not counted in unresolved).</li>` : ''}
       ${m.outsideExport ? `<li>${fmt(m.outsideExport)} referenced file${m.outsideExport === 1 ? '' : 's'} outside the --export=cc export were ignored.</li>` : ''}
       <li><b>Data gaps</b>: ${fmt(TOT.unresolved)} unresolved local/relative specifier${TOT.unresolved === 1 ? '' : 's'}; ${m.archOnlyEdges ? `${fmt(m.archOnlyEdges)} arch edge${m.archOnlyEdges === 1 ? '' : 's'} added without a resolved specifier; ` : ''}${m.lintOutside ? `${fmt(m.lintOutside)} lint rows on files absent from the export; ` : ''}${m.hasLint ? '' : 'lint skipped (--no-lint); '}static imports only, not runtime/dynamic loading.</li>
+      <li><b>2.5D view</b> — optional isometric presentation canvas 2D view: layers are slabs, directories are nested module trays, files are tiles extruded by the selected Height metric (default LOC) and coloured by status; off-map slabs are dashed; wires are curved arcs. Flat 2D stays the default working view. Hit-testing uses inverse axonometric projection back to the same Inspect panel and tables. The 2.5D poster exports as PNG; Export JSON still returns the resolved model.</li>
       <li><b>Dataset scope</b>: ${fmt(TOT.files)} files indexed (${fmt(TOT.codeFiles)} code). The Code board hides docs/config/assets; switch to All to see them. The Modules table counts all indexed files, not only the visible scope. --deps loaded ${fmt(dm.files || 0)} dependency-bearing files${h.files ? ` (health indexed ${esc(h.files)})` : ''}.</li>
     </ul>
   </div></details>`;
@@ -1088,6 +1594,22 @@ function copyPath(p, btn) {
     navigator.clipboard.writeText(p).then(done).catch(fallback);
   } else fallback();
 }
+function exportPNG() {
+  if (!canvas || STATE.mode !== 'iso') return;
+  const safe = String(D.name || 'board').replace(/[^a-z0-9._-]+/gi, '-');
+  if (!canvas.toBlob) return;
+  canvas.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ripwire-board-${safe}-2.5d.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }, 'image/png');
+}
 function exportJSON() {
   const blob = new Blob([JSON.stringify(D, null, 1)], {type: 'application/json'});
   const url = URL.createObjectURL(blob);
@@ -1106,7 +1628,8 @@ function requestResize() {
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
     const w = Math.floor($('boardWrap').clientWidth || 0);
-    if (layout && w === layout.w) return;
+    const curW = STATE.mode === 'iso' ? (iso && iso.w) : (layout && layout.w);
+    if (curW && w === curW) return;
     refreshScope();
     scheduleDraw();
   });
@@ -1128,9 +1651,22 @@ function init() {
     renderChips();
     scheduleDraw();
   }));
-  $('height').addEventListener('change', e => { STATE.height = e.target.value; renderLegend(); scheduleDraw(); });
+  $('height').addEventListener('change', e => { STATE.height = e.target.value; renderLegend(); if (STATE.mode === 'iso') refreshScope(); scheduleDraw(); });
   $('color').addEventListener('change', e => { STATE.color = e.target.value; renderLegend(); scheduleDraw(); });
   $('wires').addEventListener('change', e => { STATE.wires = e.target.value; scheduleDraw(); });
+  document.querySelectorAll('.seg button[data-mode]').forEach(b => b.addEventListener('click', () => {
+    if (STATE.mode === b.dataset.mode) return;
+    STATE.mode = b.dataset.mode === 'iso' ? 'iso' : 'flat';
+    document.querySelectorAll('.seg button[data-mode]').forEach(x => x.classList.toggle('on', x.dataset.mode === STATE.mode));
+    $('exportPng').hidden = STATE.mode !== 'iso';
+    hideTip();
+    refreshScope();
+    renderLegend();
+    renderChips();
+    scheduleDraw();
+  }));
+  $('exportPng').hidden = STATE.mode !== 'iso';
+  $('exportPng').addEventListener('click', exportPNG);
   $('export').addEventListener('click', exportJSON);
 
   $('search').addEventListener('input', e => {

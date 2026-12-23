@@ -69,6 +69,62 @@ function initialProject(payload: ProjectsPayload, contextProjectId: string | nul
   );
 }
 
+function LoadingVeil({ view, projectName }: { view: View; projectName: string }) {
+  const label = view === "board" ? "architecture board" : "ripwire map";
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 bg-background/95 p-6 backdrop-blur-sm"
+    >
+      <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+        <Icon name="Loader" aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+        <span>
+          Rendering {label} for <span className="font-semibold">{projectName}</span>…
+        </span>
+      </div>
+      <div aria-hidden className="grid w-full max-w-xl grid-cols-2 gap-3 sm:grid-cols-3">
+        {[2, 3, 2].map((rows, col) => (
+          <div
+            key={col}
+            className="rounded-xl border border-border bg-card/70 p-3"
+            style={{ animationDelay: `${col * 140}ms` }}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div
+                className="h-2 w-1/2 animate-pulse rounded-full bg-muted motion-reduce:animate-none"
+                style={{ animationDelay: `${col * 120}ms` }}
+              />
+              <div
+                className="h-2 w-6 animate-pulse rounded-full bg-muted/70 motion-reduce:animate-none"
+                style={{ animationDelay: `${col * 120 + 80}ms` }}
+              />
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {Array.from({ length: rows * 4 }, (_, tile) => (
+                <div
+                  key={tile}
+                  className={cn(
+                    "animate-pulse rounded-sm motion-reduce:animate-none",
+                    tile % 7 === 0 ? "bg-destructive/35" : tile % 4 === 0 ? "bg-amber-400/35" : "bg-primary/25",
+                  )}
+                  style={{
+                    height: `${8 + ((tile * 7 + col * 5) % 16)}px`,
+                    animationDelay: `${(col * 4 + tile) * 45}ms`,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div aria-hidden className="h-1 w-48 overflow-hidden rounded-full bg-muted">
+        <div className="h-full w-1/2 animate-pulse rounded-full bg-primary/70 motion-reduce:animate-none" />
+      </div>
+    </div>
+  );
+}
+
 export function RipwirePage() {
   const context = useBbContext();
   const [payload, setPayload] = useState<ProjectsPayload | null>(null);
@@ -78,6 +134,7 @@ export function RipwirePage() {
   const [tab, setTab] = useState<View>("board");
   const [visited, setVisited] = useState<Record<View, boolean>>({ board: true, map: false });
   const [refresh, setRefresh] = useState<Record<View, number>>({ board: 0, map: 0 });
+  const [loading, setLoading] = useState<Record<View, boolean>>({ board: true, map: false });
 
   useEffect(() => {
     let alive = true;
@@ -107,18 +164,22 @@ export function RipwirePage() {
   );
 
   const chooseProject = useCallback((next: string) => {
+    if (next === projectId) return;
     setProjectId(next);
     storeProject(next);
-  }, []);
+    setLoading({ board: true, map: true });
+  }, [projectId]);
 
   const chooseTab = useCallback((next: string) => {
     if (next !== "board" && next !== "map") return;
     setTab(next);
     setVisited((current) => (current[next] ? current : { ...current, [next]: true }));
+    setLoading((current) => (current[next] ? current : { ...current, [next]: true }));
   }, []);
 
   const refreshActive = useCallback(() => {
     setRefresh((current) => ({ ...current, [tab]: Date.now() }));
+    setLoading((current) => ({ ...current, [tab]: true }));
   }, [tab]);
 
   const srcFor = useCallback(
@@ -233,11 +294,18 @@ export function RipwirePage() {
                 )}
               >
                 {projectId ? (
-                  <iframe
-                    title={`${view === "board" ? "Architecture board" : "Ripwire map"} — ${project?.name ?? projectId}`}
-                    src={srcFor(view)}
-                    className="h-full min-h-0 w-full flex-1 border-0 bg-background"
-                  />
+                  <div className="relative flex min-h-0 flex-1">
+                    <iframe
+                      key={`${view}:${projectId}:${refresh[view]}`}
+                      title={`${view === "board" ? "Architecture board" : "Ripwire map"} — ${project?.name ?? projectId}`}
+                      src={srcFor(view)}
+                      onLoad={() =>
+                        setLoading((current) => (current[view] ? { ...current, [view]: false } : current))
+                      }
+                      className="h-full min-h-0 w-full flex-1 border-0 bg-background"
+                    />
+                    {loading[view] ? <LoadingVeil view={view} projectName={project?.name ?? "project"} /> : null}
+                  </div>
                 ) : null}
               </TabsContent>
             ) : null,

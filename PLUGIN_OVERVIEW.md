@@ -1,11 +1,11 @@
 ## What you get
 
-Ripwire Board & Map is an unofficial companion plugin for [ripwire](https://github.com/redhat-et/ripwire). It adds a **Ripwire** sidebar page with two tabs:
+Unofficial companion plugin for [ripwire](https://github.com/redhat-et/ripwire): a **Ripwire** sidebar page with two tabs.
 
-- **Board** — a self-contained architecture conformance board: layer districts, files sized by lines of code, forbidden imports and baselined exceptions from `ripwire --arch`, lint warnings, off-map files, cycles, external imports, `propagation_cost` and pain metrics.
-- **Map** — ripwire's own interactive call-graph map (`ripwire --html`) rendered in the same page with its default navigation (`#overview`, `#node/SYM/2`).
+- **Board** — a self-contained architecture conformance board: layer districts, files sized by lines of code, forbidden imports and baselined exceptions from `ripwire --arch`, lint warnings, off-map files, cycles, external imports and pain metrics. It includes an optional **2.5D isometric presentation** drawn on Canvas 2D (no WebGL or library; PNG poster export) while flat 2D stays the working default.
+- **Map** — ripwire's native interactive call-graph map (`ripwire --html`) in the same page.
 
-Select a local BB project, auto-detect `.ripwire.rules`, `ripwire.rules`, `ripwire.arch.rules` or `.ripwire/arch.rules`, and refresh the active tab on demand. Artifacts are cached per repository commit, rules file and ripwire binary; Refresh bypasses the cache.
+Select a local BB project, auto-detect `.ripwire.rules`, `ripwire.rules`, `ripwire.arch.rules` or `.ripwire/arch.rules`, and refresh the active tab. Changing projects shows an animated loading veil with the target project name. Artifacts are cached per repository commit, rules file and ripwire binary; Refresh bypasses the cache.
 
 ## How it works
 
