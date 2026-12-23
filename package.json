@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-ripwire",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -31,7 +31,9 @@
       "command-line"
     ],
     "screenshots": [
-      "./docs/board.png"
+      "./docs/sidebar.png",
+      "./docs/board.png",
+      "./docs/board-2.5d.png"
     ]
   },
   "dependencies": {
@@ -64,7 +66,10 @@
     "docs/board.png",
     "README.md",
     "PLUGIN_OVERVIEW.md",
-    "LICENSE"
+    "LICENSE",
+    "docs/sidebar.png",
+    "docs/board-2.5d.png",
+    "docs/board.html"
   ],
   "bugs": {
     "url": "https://github.com/calionauta/bb-plugin-ripwire/issues"

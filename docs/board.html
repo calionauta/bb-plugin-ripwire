@@ -45,8 +45,16 @@ select{background:#12202a;border:1px solid var(--line);color:var(--fg);border-ra
 .chip button{background:none;border:0;color:var(--mut);cursor:pointer;padding:0 0 0 2px;font-size:11px;line-height:1}
 .chip button:hover{color:#fff}
 main{flex:1;display:flex;min-height:0}
-#boardWrap{flex:1;min-width:0;overflow:auto;position:relative;background:#0f171d;scrollbar-gutter:stable}
+#boardStage{flex:1;min-width:0;min-height:0;position:relative;display:flex;overflow:hidden;background:#0f171d}
+#boardWrap{flex:1;min-width:0;min-height:0;overflow:auto;position:relative;background:#0f171d;scrollbar-gutter:stable}
 canvas{display:block;outline:none;cursor:default}
+.zoomctl{position:absolute;right:14px;bottom:14px;display:inline-flex;align-items:center;background:rgba(16,26,34,.94);border:1px solid var(--line2);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.38);z-index:5;overflow:hidden}
+.zoomctl button{background:transparent;border:0;color:var(--fg2);font:inherit;font-size:11.5px;min-width:30px;height:28px;padding:0 8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.zoomctl button+button{border-left:1px solid var(--line)}
+.zoomctl button:hover:not(:disabled){background:#1d313d;color:#fff}
+.zoomctl button:disabled{opacity:.4;cursor:default}
+.zoomctl button:focus-visible{outline:2px solid var(--teal-bright);outline-offset:-2px}
+#zoomReset{min-width:52px;font-variant-numeric:tabular-nums}
 aside{width:clamp(315px,27vw,385px);flex:none;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line)}
 .tabs{display:flex;flex:none;border-bottom:1px solid var(--line);background:#101920;overflow-x:auto}
 .tabs button{flex:1 0 auto;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:9px 7px 8px;font-size:11.5px;cursor:pointer;white-space:nowrap;display:inline-flex;justify-content:center;align-items:center;gap:5px}
@@ -185,7 +193,7 @@ footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:
     <div class="controls">
       <span class="search"><input id="search" type="search" placeholder="Filter files…" aria-label="Filter files by path or layer" autocomplete="off"><kbd>/</kbd></span>
       <span class="seg" role="group" aria-label="File scope"><button type="button" data-scope="code" class="on">Code</button><button type="button" data-scope="all">All</button></span>
-      <span class="seg" role="group" aria-label="Board view mode"><button type="button" data-mode="flat" class="on" title="Flat 2D working board">2D</button><button type="button" data-mode="iso" title="Optional 2.5D isometric presentation view">2.5D</button></span>
+      <span class="seg" role="group" aria-label="Board view mode"><button type="button" data-mode="flat" class="on" aria-pressed="true" title="Flat 2D working board (default)">Flat 2D</button><button type="button" data-mode="iso" aria-pressed="false" title="Optional 2.5D isometric presentation view">2.5D</button></span>
       <label class="ctl">Wires <select id="wires"><option value="focus">Focus</option><option value="all">All</option><option value="off">Off</option></select></label>
       <label class="ctl">Height <select id="height">
         <option value="loc">Lines of code</option><option value="sym">Symbols</option><option value="cx">Complexity (cx)</option>
@@ -201,7 +209,14 @@ footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:
   </header>
   <div id="chips" class="chips" aria-live="polite"></div>
   <main>
-    <div id="boardWrap"><canvas id="board" tabindex="0" role="img" aria-label="Architecture board"></canvas></div>
+    <div id="boardStage">
+      <div id="boardWrap"><canvas id="board" tabindex="0" role="img" aria-label="Architecture board"></canvas></div>
+      <div class="zoomctl" role="group" aria-label="Board zoom">
+        <button type="button" id="zoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+        <button type="button" id="zoomReset" title="Reset zoom to fit (100%)" aria-label="Reset zoom to 100%">100%</button>
+        <button type="button" id="zoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      </div>
+    </div>
     <aside>
       <div class="tabs" role="tablist" aria-label="Board views">
         <button type="button" role="tab" data-tab="overview" aria-selected="true" class="on">Overview</button>
@@ -223,7 +238,7 @@ footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:
 </div>
 <div id="tip" role="tooltip"></div>
 <script>
-const D = {"name":"bb-plugin-ripwire","hasRules":true,"files":[{"p":"PLUGIN_OVERVIEW.md","loc":19,"sym":4,"cx":0,"ccx":0,"churn":4,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"},{"p":"README.md","loc":250,"sym":15,"cx":0,"ccx":0,"churn":5,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"},{"p":"app.tsx","loc":14,"sym":1,"cx":0,"ccx":0,"churn":1,"fin":0,"fout":1,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":1,"unresCount":0,"xs":["@get-bb/plugin-sdk"],"us":[],"status":"offmap"},{"p":"assets/board-template.html","loc":1792,"sym":1,"cx":0,"ccx":0,"churn":2,"fin":0,"fout":0,"layer":"template","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"ok"},{"p":"components/ripwire-page.tsx","loc":317,"sym":13,"cx":50,"ccx":68,"churn":1,"fin":1,"fout":3,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":2,"unresCount":0,"xs":["@get-bb/plugin-sdk","react"],"us":[],"status":"offmap"},{"p":"components/ui/icon.tsx","loc":8,"sym":2,"cx":0,"ccx":0,"churn":1,"fin":1,"fout":0,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":1,"unresCount":0,"xs":["@get-bb/plugin-sdk"],"us":[],"status":"offmap"},{"p":"components/ui/tabs.tsx","loc":53,"sym":1,"cx":0,"ccx":0,"churn":1,"fin":1,"fout":1,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":2,"unresCount":0,"xs":["@radix-ui/react-tabs","react"],"us":[],"status":"offmap"},{"p":"docs/board.html","loc":1256,"sym":1,"cx":0,"ccx":0,"churn":4,"fin":0,"fout":0,"layer":"docs","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"ok"},{"p":"lib/utils.ts","loc":6,"sym":1,"cx":1,"ccx":0,"churn":1,"fin":2,"fout":0,"layer":"(unplaced)","code":1,"warnCount":1,"errCount":0,"excCount":0,"extCount":2,"unresCount":0,"xs":["clsx","tailwind-merge"],"us":[],"status":"offmap"},{"p":"package.json","loc":72,"sym":39,"cx":0,"ccx":0,"churn":3,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"},{"p":"server.ts","loc":456,"sym":28,"cx":312,"ccx":397,"churn":3,"fin":0,"fout":1,"layer":"server","code":1,"warnCount":1,"errCount":0,"excCount":0,"extCount":6,"unresCount":0,"xs":["@get-bb/plugin-sdk","node:child_process","node:crypto","node:fs","node:os","node:path"],"us":[],"status":"warn"},{"p":"skills/ripwire-board/SKILL.md","loc":57,"sym":5,"cx":0,"ccx":0,"churn":4,"fin":0,"fout":0,"layer":"skill","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"ok"},{"p":"src/engine.ts","loc":1294,"sym":57,"cx":649,"ccx":871,"churn":4,"fin":2,"fout":0,"layer":"core","code":1,"warnCount":1,"errCount":0,"excCount":0,"extCount":4,"unresCount":0,"xs":["node:child_process","node:fs","node:os","node:path"],"us":[],"status":"warn"},{"p":"tests/engine.test.ts","loc":159,"sym":2,"cx":2,"ccx":1,"churn":4,"fin":0,"fout":1,"layer":"tests","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":6,"unresCount":0,"xs":["node:assert","node:child_process","node:fs","node:os","node:path","node:test"],"us":[],"status":"ok"},{"p":"tsconfig.json","loc":32,"sym":13,"cx":0,"ccx":0,"churn":2,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"}],"edges":[{"f":2,"t":4,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":4,"t":5,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":4,"t":6,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":4,"t":8,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":6,"t":8,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":10,"t":12,"st":"allowed","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":13,"t":12,"st":"allowed","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"}],"layerOrder":["core","template","server","skill","tests","docs","(unplaced)"],"layers":[{"name":"core","files":1,"codeFiles":1,"loc":1294,"cx":649,"err":0,"warn":1,"exc":0,"ca":2,"ce":0,"I":0},{"name":"template","files":1,"codeFiles":0,"loc":1792,"cx":0,"err":0,"warn":0,"exc":0,"ca":0,"ce":0,"I":null},{"name":"server","files":1,"codeFiles":1,"loc":456,"cx":312,"err":0,"warn":1,"exc":0,"ca":0,"ce":1,"I":1},{"name":"skill","files":1,"codeFiles":0,"loc":57,"cx":0,"err":0,"warn":0,"exc":0,"ca":0,"ce":0,"I":null},{"name":"tests","files":1,"codeFiles":1,"loc":159,"cx":2,"err":0,"warn":0,"exc":0,"ca":0,"ce":1,"I":1},{"name":"docs","files":1,"codeFiles":0,"loc":1256,"cx":0,"err":0,"warn":0,"exc":0,"ca":0,"ce":0,"I":null},{"name":"(unplaced)","files":9,"codeFiles":5,"loc":771,"cx":51,"err":0,"warn":1,"exc":0,"ca":0,"ce":0,"I":null}],"absences":[],"rules":{"declared":[{"name":"core","patterns":["src/"]},{"name":"template","patterns":["assets/"]},{"name":"server","patterns":["server.ts"]},{"name":"skill","patterns":["skills/"]},{"name":"tests","patterns":["tests/"]},{"name":"docs","patterns":["docs/"]}],"allow":[],"deny":[["core","template"],["core","server"],["core","skill"],["core","docs"],["template","core"],["template","server"],["server","skill"],["server","docs"],["tests","docs"]]},"deviations":{"errors":[],"exceptions":[],"warnings":[{"f":12,"line":147,"rule":"redundant-parens","sym":"attrs"},{"f":10,"line":12,"rule":"naming-short","sym":"ok"},{"f":8,"line":4,"rule":"naming-short","sym":"cn"}]},"totals":{"files":15,"codeFiles":8,"loc":5785,"symbols":183,"cx":1014,"errors":0,"exceptions":0,"warnings":3,"offmap":9,"offmapCode":5,"offmapOther":4,"unresolved":0,"externalTotal":24,"divergences":0,"absences":0,"convergences":2,"score":100,"scoreNum":3,"scoreDenom":3,"scoreBasis":"3/3 placed code files have no new forbidden import","scoreKind":"rule-conformance","cycles":0,"cycleFiles":0},"externals":[{"name":"@get-bb/plugin-sdk","count":4},{"name":"node:child_process","count":3},{"name":"node:fs","count":3},{"name":"node:os","count":3},{"name":"node:path","count":3},{"name":"react","count":2},{"name":"@radix-ui/react-tabs","count":1},{"name":"clsx","count":1},{"name":"node:assert","count":1},{"name":"node:crypto","count":1},{"name":"node:test","count":1},{"name":"tailwind-merge","count":1}],"langStats":{"ts":{"files":8,"edges":7,"unresolved":0,"external":24},"py":{"files":0,"edges":0,"unresolved":0,"external":0},"go":{"files":0,"edges":0,"unresolved":0,"external":0},"rust":{"files":0,"edges":0,"unresolved":0,"external":0}},"cycles":[],"meta":{"arch":{"schema":"ripwire.arch/v1","layers":"6","rules":"1","pathRules":"0","violations":"0","baselined":"0","root":".","metrics":{"modules":"9","typed_modules":"4","zone_pain":"1","zone_useless":"0","zone_ok":"3","zone_na":"5","propagation_cost":"0.281"},"pain":[{"path":"src","zone":"pain","ca":2,"ce":0,"I":"0.00","A":"0.33","D":"0.67"}],"moduleRows":9},"graph":{"source":"ripwire --dump-graph --role=import","schema":"ripwire.graph/v1","schemaVersion":1,"nodes":15,"edges":7,"usedEdges":7,"languages":[{"lang":"json","fileEdges":"not_applicable"},{"lang":"md","fileEdges":"not_applicable"},{"lang":"ts","fileEdges":"resolved"},{"lang":"unknown","fileEdges":"not_applicable"}],"omitted":{"lazyEdges":0,"unresolvedImports":0,"tsconfigUnread":0},"byLang":{"ts":7}},"archRules":[],"deps":{"schema":"ripwire.deps/v1","files":"8","shown":"8","capped":"0","total":"8","has_more":"0","next_offset":"8","offset":"0","limit":"10000","root":".","health":{"files":"15","dep_files":"8","ccd":"18","acd":"2.2","nccd":"0.88","shape":"horizontal","dep_langs":"cpp,py,ts,go,rs,swift,objc,js,sh,java,rb,cs,c,php,lua,ex,kt"}},"lint":{"schema":"ripwire.lint/v1","findings":"3","shown":"3","capped":"0","total":"3","has_more":"0","next_offset":"3","offset":"0","limit":"5000","inert_rules":"24","root":".","loaded":"3","truncated":"0"},"outsideExport":0,"archOnlyEdges":0,"localForbidden":0,"lintOutside":0,"unsupportedDirectives":0,"hasLint":true,"warnings":[],"go":{"method":"none","packages":0,"localPackages":0,"edges":0,"unresolved":0,"inferred":0,"mixedLayers":0,"missingFiles":0,"modules":0,"files":0,"localForbidden":0,"archRows":0},"tsConfig":{"baseUrl":null,"aliases":1}}};
+const D = {"name":"bb-plugin-ripwire","hasRules":true,"files":[{"p":"PLUGIN_OVERVIEW.md","loc":19,"sym":4,"cx":0,"ccx":0,"churn":5,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"},{"p":"README.md","loc":251,"sym":15,"cx":0,"ccx":0,"churn":6,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"},{"p":"app.tsx","loc":14,"sym":1,"cx":0,"ccx":0,"churn":1,"fin":0,"fout":1,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":1,"unresCount":0,"xs":["@get-bb/plugin-sdk"],"us":[],"status":"offmap"},{"p":"assets/board-template.html","loc":1883,"sym":1,"cx":0,"ccx":0,"churn":3,"fin":0,"fout":0,"layer":"template","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"ok"},{"p":"components/ripwire-page.tsx","loc":324,"sym":13,"cx":52,"ccx":70,"churn":2,"fin":1,"fout":3,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":2,"unresCount":0,"xs":["@get-bb/plugin-sdk","react"],"us":[],"status":"offmap"},{"p":"components/ui/icon.tsx","loc":8,"sym":2,"cx":0,"ccx":0,"churn":1,"fin":1,"fout":0,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":1,"unresCount":0,"xs":["@get-bb/plugin-sdk"],"us":[],"status":"offmap"},{"p":"components/ui/tabs.tsx","loc":53,"sym":1,"cx":0,"ccx":0,"churn":1,"fin":1,"fout":1,"layer":"(unplaced)","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":2,"unresCount":0,"xs":["@radix-ui/react-tabs","react"],"us":[],"status":"offmap"},{"p":"docs/board.html","loc":1883,"sym":1,"cx":0,"ccx":0,"churn":5,"fin":0,"fout":0,"layer":"docs","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"ok"},{"p":"lib/utils.ts","loc":6,"sym":1,"cx":1,"ccx":0,"churn":1,"fin":2,"fout":0,"layer":"(unplaced)","code":1,"warnCount":1,"errCount":0,"excCount":0,"extCount":2,"unresCount":0,"xs":["clsx","tailwind-merge"],"us":[],"status":"offmap"},{"p":"package.json","loc":72,"sym":39,"cx":0,"ccx":0,"churn":4,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"},{"p":"server.ts","loc":456,"sym":28,"cx":312,"ccx":397,"churn":3,"fin":0,"fout":1,"layer":"server","code":1,"warnCount":1,"errCount":0,"excCount":0,"extCount":6,"unresCount":0,"xs":["@get-bb/plugin-sdk","node:child_process","node:crypto","node:fs","node:os","node:path"],"us":[],"status":"warn"},{"p":"skills/ripwire-board/SKILL.md","loc":57,"sym":5,"cx":0,"ccx":0,"churn":5,"fin":0,"fout":0,"layer":"skill","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"ok"},{"p":"src/engine.ts","loc":1294,"sym":57,"cx":649,"ccx":871,"churn":4,"fin":2,"fout":0,"layer":"core","code":1,"warnCount":1,"errCount":0,"excCount":0,"extCount":4,"unresCount":0,"xs":["node:child_process","node:fs","node:os","node:path"],"us":[],"status":"warn"},{"p":"tests/engine.test.ts","loc":161,"sym":2,"cx":2,"ccx":1,"churn":5,"fin":0,"fout":1,"layer":"tests","code":1,"warnCount":0,"errCount":0,"excCount":0,"extCount":6,"unresCount":0,"xs":["node:assert","node:child_process","node:fs","node:os","node:path","node:test"],"us":[],"status":"ok"},{"p":"tsconfig.json","loc":32,"sym":13,"cx":0,"ccx":0,"churn":2,"fin":0,"fout":0,"layer":"(unplaced)","code":0,"warnCount":0,"errCount":0,"excCount":0,"extCount":0,"unresCount":0,"xs":[],"us":[],"status":"offmap"}],"edges":[{"f":2,"t":4,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":4,"t":5,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":4,"t":6,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":4,"t":8,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":6,"t":8,"st":"offmap","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":10,"t":12,"st":"allowed","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"},{"f":13,"t":12,"st":"allowed","w":1,"vw":0,"vb":0,"sp":[],"lg":"ts"}],"layerOrder":["core","template","server","skill","tests","docs","(unplaced)"],"layers":[{"name":"core","files":1,"codeFiles":1,"loc":1294,"cx":649,"err":0,"warn":1,"exc":0,"ca":2,"ce":0,"I":0},{"name":"template","files":1,"codeFiles":0,"loc":1883,"cx":0,"err":0,"warn":0,"exc":0,"ca":0,"ce":0,"I":null},{"name":"server","files":1,"codeFiles":1,"loc":456,"cx":312,"err":0,"warn":1,"exc":0,"ca":0,"ce":1,"I":1},{"name":"skill","files":1,"codeFiles":0,"loc":57,"cx":0,"err":0,"warn":0,"exc":0,"ca":0,"ce":0,"I":null},{"name":"tests","files":1,"codeFiles":1,"loc":161,"cx":2,"err":0,"warn":0,"exc":0,"ca":0,"ce":1,"I":1},{"name":"docs","files":1,"codeFiles":0,"loc":1883,"cx":0,"err":0,"warn":0,"exc":0,"ca":0,"ce":0,"I":null},{"name":"(unplaced)","files":9,"codeFiles":5,"loc":779,"cx":53,"err":0,"warn":1,"exc":0,"ca":0,"ce":0,"I":null}],"absences":[],"rules":{"declared":[{"name":"core","patterns":["src/"]},{"name":"template","patterns":["assets/"]},{"name":"server","patterns":["server.ts"]},{"name":"skill","patterns":["skills/"]},{"name":"tests","patterns":["tests/"]},{"name":"docs","patterns":["docs/"]}],"allow":[],"deny":[["core","template"],["core","server"],["core","skill"],["core","docs"],["template","core"],["template","server"],["server","skill"],["server","docs"],["tests","docs"]]},"deviations":{"errors":[],"exceptions":[],"warnings":[{"f":12,"line":147,"rule":"redundant-parens","sym":"attrs"},{"f":10,"line":12,"rule":"naming-short","sym":"ok"},{"f":8,"line":4,"rule":"naming-short","sym":"cn"}]},"totals":{"files":15,"codeFiles":8,"loc":6513,"symbols":183,"cx":1016,"errors":0,"exceptions":0,"warnings":3,"offmap":9,"offmapCode":5,"offmapOther":4,"unresolved":0,"externalTotal":24,"divergences":0,"absences":0,"convergences":2,"score":100,"scoreNum":3,"scoreDenom":3,"scoreBasis":"3/3 placed code files have no new forbidden import","scoreKind":"rule-conformance","cycles":0,"cycleFiles":0},"externals":[{"name":"@get-bb/plugin-sdk","count":4},{"name":"node:child_process","count":3},{"name":"node:fs","count":3},{"name":"node:os","count":3},{"name":"node:path","count":3},{"name":"react","count":2},{"name":"@radix-ui/react-tabs","count":1},{"name":"clsx","count":1},{"name":"node:assert","count":1},{"name":"node:crypto","count":1},{"name":"node:test","count":1},{"name":"tailwind-merge","count":1}],"langStats":{"ts":{"files":8,"edges":7,"unresolved":0,"external":24},"py":{"files":0,"edges":0,"unresolved":0,"external":0},"go":{"files":0,"edges":0,"unresolved":0,"external":0},"rust":{"files":0,"edges":0,"unresolved":0,"external":0}},"cycles":[],"meta":{"arch":{"schema":"ripwire.arch/v1","layers":"6","rules":"1","pathRules":"0","violations":"0","baselined":"0","root":".","metrics":{"modules":"9","typed_modules":"4","zone_pain":"1","zone_useless":"0","zone_ok":"3","zone_na":"5","propagation_cost":"0.281"},"pain":[{"path":"src","zone":"pain","ca":2,"ce":0,"I":"0.00","A":"0.33","D":"0.67"}],"moduleRows":9},"graph":{"source":"ripwire --dump-graph --role=import","schema":"ripwire.graph/v1","schemaVersion":1,"nodes":15,"edges":7,"usedEdges":7,"languages":[{"lang":"json","fileEdges":"not_applicable"},{"lang":"md","fileEdges":"not_applicable"},{"lang":"ts","fileEdges":"resolved"},{"lang":"unknown","fileEdges":"not_applicable"}],"omitted":{"lazyEdges":0,"unresolvedImports":0,"tsconfigUnread":0},"byLang":{"ts":7}},"archRules":[],"deps":{"schema":"ripwire.deps/v1","files":"8","shown":"8","capped":"0","total":"8","has_more":"0","next_offset":"8","offset":"0","limit":"10000","root":".","health":{"files":"15","dep_files":"8","ccd":"18","acd":"2.2","nccd":"0.88","shape":"horizontal","dep_langs":"cpp,py,ts,go,rs,swift,objc,js,sh,java,rb,cs,c,php,lua,ex,kt"}},"lint":{"schema":"ripwire.lint/v1","findings":"3","shown":"3","capped":"0","total":"3","has_more":"0","next_offset":"3","offset":"0","limit":"5000","inert_rules":"24","root":".","loaded":"3","truncated":"0"},"outsideExport":0,"archOnlyEdges":0,"localForbidden":0,"lintOutside":0,"unsupportedDirectives":0,"hasLint":true,"warnings":[],"go":{"method":"none","packages":0,"localPackages":0,"edges":0,"unresolved":0,"inferred":0,"mixedLayers":0,"missingFiles":0,"modules":0,"files":0,"localForbidden":0,"archRows":0},"tsConfig":{"baseUrl":null,"aliases":1}}};
 const FILES = D.files, EDGES = D.edges, TOT = D.totals, META = D.meta, HAS_RULES = D.hasRules;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -241,7 +256,7 @@ const STATUS = {
 const STATE = {
   height: 'loc', color: 'conf', wires: 'focus', scope: 'code',
   layerFocus: null, search: '', tab: 'overview', sel: null, hover: null, hist: [],
-  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: '', mode: 'flat'
+  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: '', mode: 'flat', zoom: 1
 };
 
 const BY_PATH = new Map();
@@ -268,7 +283,7 @@ let canvas = null, ctx = null, layout = null, iso = null, scopeIdx = [];
 let drawRaf = 0, resizeRaf = 0;
 const ISO_AX = 0.8660254, ISO_AY = 0.5, ISO_AZ = 1;
 const ISO_TW = 12, ISO_GAP = 6, ISO_CELL = ISO_TW + ISO_GAP;
-const ISO_TOP_BAND = 96;
+const ISO_TOP_BAND = 110;
 const maxCache = {};
 const PIXEL_CAP = 42e6;
 
@@ -711,9 +726,10 @@ function drawIsoLegend() {
   ctx.fillStyle = '#e7f0f6';
   ctx.fillText(fitText(`${D.name} · 2.5D presentation`, panelW - 24), panelX + 12, panelY + 15);
   const hs = [...$('height').options].find(o => o.value === STATE.height)?.text || STATE.height;
+  const scopeLoc = scopeIdx.reduce((n, i) => n + (FILES[i].loc || 0), 0);
   ctx.font = '9.5px system-ui,-apple-system,"Segoe UI",sans-serif';
   ctx.fillStyle = '#93a9b9';
-  const sub = `${scopeIdx.length} files · ${fmt(TOT.loc)} LOC · ${fmt(TOT.errors)} errors · ${fmt(TOT.warnings)} warnings · ${fmt(TOT.exceptions)} exceptions · height ${hs} · depth layer ⊃ module ⊃ file`;
+  const sub = `${scopeIdx.length} files · ${fmt(scopeLoc)} LOC · ${fmt(TOT.errors)} errors · ${fmt(TOT.warnings)} warnings · ${fmt(TOT.exceptions)} exceptions · height ${hs} · depth layer ⊃ module ⊃ file`;
   ctx.fillText(fitText(sub, panelW - 24), panelX + 12, panelY + 31);
   ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
   for (const p of placed) {
@@ -737,13 +753,13 @@ function drawIsoLegend() {
 
 function drawIso() {
   if (!iso || !ctx) return;
-  const W = iso.w, H = iso.h;
-  let pxScale = Math.min(2, window.devicePixelRatio || 1);
-  if (W * H * pxScale * pxScale > PIXEL_CAP) pxScale = Math.max(0.6, Math.sqrt(PIXEL_CAP / (W * H)));
+  const W = iso.w, H = iso.h, zoom = zoomOf();
+  let pxScale = Math.min(2, window.devicePixelRatio || 1) * zoom;
+  if (W * H * pxScale * pxScale > PIXEL_CAP) pxScale = Math.max(0.5, Math.sqrt(PIXEL_CAP / (W * H)));
   const pw = Math.max(1, Math.round(W * pxScale)), ph = Math.max(1, Math.round(H * pxScale));
   if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
+  canvas.style.width = (W * zoom) + 'px';
+  canvas.style.height = (H * zoom) + 'px';
   ctx.setTransform(pxScale, 0, 0, pxScale, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#0f171d';
@@ -915,13 +931,13 @@ function draw() {
 
 function drawFlat() {
   if (!layout || !ctx) return;
-  const W = layout.w, H = layout.h;
-  let scale = Math.min(2, window.devicePixelRatio || 1);
-  if (W * H * scale * scale > PIXEL_CAP) scale = Math.max(0.6, Math.sqrt(PIXEL_CAP / (W * H)));
+  const W = layout.w, H = layout.h, zoom = zoomOf();
+  let scale = Math.min(2, window.devicePixelRatio || 1) * zoom;
+  if (W * H * scale * scale > PIXEL_CAP) scale = Math.max(0.5, Math.sqrt(PIXEL_CAP / (W * H)));
   const pw = Math.max(1, Math.round(W * scale)), ph = Math.max(1, Math.round(H * scale));
   if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
+  canvas.style.width = (W * zoom) + 'px';
+  canvas.style.height = (H * zoom) + 'px';
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#0f171d';
@@ -1095,18 +1111,23 @@ function updateCanvasAria() {
   canvas.setAttribute('aria-label', `Architecture board: ${scopeIdx.length} files in ${layout ? layout.dists.length : 0} districts; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
 }
 
+function canvasPoint(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const zoom = zoomOf();
+  return [(ev.clientX - rect.left) / zoom, (ev.clientY - rect.top) / zoom];
+}
+
 function hitTest(ev) {
   if (STATE.mode === 'iso') {
-    const rect = canvas.getBoundingClientRect();
-    return isoPick(ev.clientX - rect.left, ev.clientY - rect.top);
+    const [x, y] = canvasPoint(ev);
+    return isoPick(x, y);
   }
   return hitTestFlat(ev);
 }
 
 function hitTestFlat(ev) {
   if (!layout) return null;
-  const rect = canvas.getBoundingClientRect();
-  const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+  const [x, y] = canvasPoint(ev);
   for (const d of layout.dists) {
     if (x < d.x || x > d.x + d.w || y < d.y || y > d.y + d.h) continue;
     if (y < d.gridY - 2) return {kind: 'district', d};
@@ -1594,11 +1615,53 @@ function copyPath(p, btn) {
     navigator.clipboard.writeText(p).then(done).catch(fallback);
   } else fallback();
 }
+const ZOOM_LEVELS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+function zoomOf() { return clamp(Number(STATE.zoom) || 1, ZOOM_LEVELS[0], ZOOM_LEVELS[ZOOM_LEVELS.length - 1]); }
+function updateZoomUi() {
+  const z = zoomOf();
+  $('zoomReset').textContent = Math.round(z * 100) + '%';
+  $('zoomReset').setAttribute('aria-label', `Current zoom ${Math.round(z * 100)}%; reset to 100%`);
+  $('zoomOut').disabled = z <= ZOOM_LEVELS[0] + 0.001;
+  $('zoomIn').disabled = z >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] - 0.001;
+}
+function applyZoom(next, opts = {}) {
+  const wrap = $('boardWrap');
+  const target = clamp(next, ZOOM_LEVELS[0], ZOOM_LEVELS[ZOOM_LEVELS.length - 1]);
+  const old = zoomOf();
+  if (Math.abs(target - old) < 0.001 && !opts.resetScroll) return;
+  const oldW = canvas.clientWidth || 1, oldH = canvas.clientHeight || 1;
+  const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / oldW;
+  const cy = (wrap.scrollTop + wrap.clientHeight / 2) / oldH;
+  STATE.zoom = target;
+  updateZoomUi();
+  if (drawRaf) { cancelAnimationFrame(drawRaf); drawRaf = 0; }
+  draw();
+  if (opts.resetScroll) { wrap.scrollLeft = 0; wrap.scrollTop = 0; }
+  else {
+    wrap.scrollLeft = Math.max(0, cx * canvas.clientWidth - wrap.clientWidth / 2);
+    wrap.scrollTop = Math.max(0, cy * canvas.clientHeight - wrap.clientHeight / 2);
+  }
+}
+function stepZoom(direction) {
+  const z = zoomOf();
+  let idx = 0;
+  for (let i = 1; i < ZOOM_LEVELS.length; i++) if (Math.abs(ZOOM_LEVELS[i] - z) < Math.abs(ZOOM_LEVELS[idx] - z)) idx = i;
+  applyZoom(ZOOM_LEVELS[clamp(idx + direction, 0, ZOOM_LEVELS.length - 1)]);
+}
+
 function exportPNG() {
   if (!canvas || STATE.mode !== 'iso') return;
   const safe = String(D.name || 'board').replace(/[^a-z0-9._-]+/gi, '-');
   if (!canvas.toBlob) return;
+  const wrap = $('boardWrap'), sx = wrap.scrollLeft, sy = wrap.scrollTop, oldZoom = zoomOf();
+  if (oldZoom !== 1) { STATE.zoom = 1; draw(); }
   canvas.toBlob(blob => {
+    if (oldZoom !== 1) {
+      STATE.zoom = oldZoom;
+      updateZoomUi();
+      draw();
+      wrap.scrollLeft = sx; wrap.scrollTop = sy;
+    }
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1635,6 +1698,14 @@ function requestResize() {
   });
 }
 
+function readStoredMode() {
+  try { return localStorage.getItem('ripwire-board:mode') === 'iso' ? 'iso' : 'flat'; }
+  catch (_) { return 'flat'; }
+}
+function storeMode(mode) {
+  try { localStorage.setItem('ripwire-board:mode', mode); } catch (_) {}
+}
+
 function init() {
   canvas = $('board');
   ctx = canvas.getContext('2d');
@@ -1642,6 +1713,12 @@ function init() {
   $('wires').value = STATE.wires;
   $('height').value = STATE.height;
   $('color').value = STATE.color;
+  STATE.mode = readStoredMode();
+  document.querySelectorAll('.seg button[data-mode]').forEach(x => {
+    const on = x.dataset.mode === STATE.mode;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 
   document.querySelectorAll('.seg button[data-scope]').forEach(b => b.addEventListener('click', () => {
     if (STATE.scope === b.dataset.scope) return;
@@ -1657,7 +1734,12 @@ function init() {
   document.querySelectorAll('.seg button[data-mode]').forEach(b => b.addEventListener('click', () => {
     if (STATE.mode === b.dataset.mode) return;
     STATE.mode = b.dataset.mode === 'iso' ? 'iso' : 'flat';
-    document.querySelectorAll('.seg button[data-mode]').forEach(x => x.classList.toggle('on', x.dataset.mode === STATE.mode));
+    storeMode(STATE.mode);
+    document.querySelectorAll('.seg button[data-mode]').forEach(x => {
+      const on = x.dataset.mode === STATE.mode;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     $('exportPng').hidden = STATE.mode !== 'iso';
     hideTip();
     refreshScope();
@@ -1668,6 +1750,10 @@ function init() {
   $('exportPng').hidden = STATE.mode !== 'iso';
   $('exportPng').addEventListener('click', exportPNG);
   $('export').addEventListener('click', exportJSON);
+  $('zoomOut').addEventListener('click', () => stepZoom(-1));
+  $('zoomIn').addEventListener('click', () => stepZoom(1));
+  $('zoomReset').addEventListener('click', () => applyZoom(1, {resetScroll: true}));
+  updateZoomUi();
 
   $('search').addEventListener('input', e => {
     STATE.search = e.target.value;
@@ -1741,6 +1827,11 @@ function init() {
       e.target.click();
     }
     const typing = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); stepZoom(1); return; }
+      if (e.key === '-' || e.key === '_') { e.preventDefault(); stepZoom(-1); return; }
+      if (e.key === '0') { e.preventDefault(); applyZoom(1, {resetScroll: true}); return; }
+    }
     if (e.key === '/' && !typing) {
       e.preventDefault();
       $('search').focus();

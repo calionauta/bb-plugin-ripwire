@@ -167,8 +167,14 @@ export function RipwirePage() {
     if (next === projectId) return;
     setProjectId(next);
     storeProject(next);
+    // Keep only the active view mounted across a project switch: generating the
+    // hidden view too would run a second ripwire pass and add memory pressure.
+    setVisited((current) => ({
+      board: tab === "board" ? current.board : false,
+      map: tab === "map" ? current.map : false,
+    }));
     setLoading({ board: true, map: true });
-  }, [projectId]);
+  }, [projectId, tab]);
 
   const chooseTab = useCallback((next: string) => {
     if (next !== "board" && next !== "map") return;
@@ -271,7 +277,8 @@ export function RipwirePage() {
           </div>
         </div>
       ) : payload === null ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 p-6 text-xs text-muted-foreground" role="status" aria-live="polite">
+          <Icon name="Loader" aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
           Loading projects…
         </div>
       ) : projects.length === 0 ? (

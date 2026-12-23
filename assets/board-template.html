@@ -45,8 +45,16 @@ select{background:#12202a;border:1px solid var(--line);color:var(--fg);border-ra
 .chip button{background:none;border:0;color:var(--mut);cursor:pointer;padding:0 0 0 2px;font-size:11px;line-height:1}
 .chip button:hover{color:#fff}
 main{flex:1;display:flex;min-height:0}
-#boardWrap{flex:1;min-width:0;overflow:auto;position:relative;background:#0f171d;scrollbar-gutter:stable}
+#boardStage{flex:1;min-width:0;min-height:0;position:relative;display:flex;overflow:hidden;background:#0f171d}
+#boardWrap{flex:1;min-width:0;min-height:0;overflow:auto;position:relative;background:#0f171d;scrollbar-gutter:stable}
 canvas{display:block;outline:none;cursor:default}
+.zoomctl{position:absolute;right:14px;bottom:14px;display:inline-flex;align-items:center;background:rgba(16,26,34,.94);border:1px solid var(--line2);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.38);z-index:5;overflow:hidden}
+.zoomctl button{background:transparent;border:0;color:var(--fg2);font:inherit;font-size:11.5px;min-width:30px;height:28px;padding:0 8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.zoomctl button+button{border-left:1px solid var(--line)}
+.zoomctl button:hover:not(:disabled){background:#1d313d;color:#fff}
+.zoomctl button:disabled{opacity:.4;cursor:default}
+.zoomctl button:focus-visible{outline:2px solid var(--teal-bright);outline-offset:-2px}
+#zoomReset{min-width:52px;font-variant-numeric:tabular-nums}
 aside{width:clamp(315px,27vw,385px);flex:none;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line)}
 .tabs{display:flex;flex:none;border-bottom:1px solid var(--line);background:#101920;overflow-x:auto}
 .tabs button{flex:1 0 auto;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:9px 7px 8px;font-size:11.5px;cursor:pointer;white-space:nowrap;display:inline-flex;justify-content:center;align-items:center;gap:5px}
@@ -185,7 +193,7 @@ footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:
     <div class="controls">
       <span class="search"><input id="search" type="search" placeholder="Filter files…" aria-label="Filter files by path or layer" autocomplete="off"><kbd>/</kbd></span>
       <span class="seg" role="group" aria-label="File scope"><button type="button" data-scope="code" class="on">Code</button><button type="button" data-scope="all">All</button></span>
-      <span class="seg" role="group" aria-label="Board view mode"><button type="button" data-mode="flat" class="on" title="Flat 2D working board">2D</button><button type="button" data-mode="iso" title="Optional 2.5D isometric presentation view">2.5D</button></span>
+      <span class="seg" role="group" aria-label="Board view mode"><button type="button" data-mode="flat" class="on" aria-pressed="true" title="Flat 2D working board (default)">Flat 2D</button><button type="button" data-mode="iso" aria-pressed="false" title="Optional 2.5D isometric presentation view">2.5D</button></span>
       <label class="ctl">Wires <select id="wires"><option value="focus">Focus</option><option value="all">All</option><option value="off">Off</option></select></label>
       <label class="ctl">Height <select id="height">
         <option value="loc">Lines of code</option><option value="sym">Symbols</option><option value="cx">Complexity (cx)</option>
@@ -201,7 +209,14 @@ footer{flex:none;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:
   </header>
   <div id="chips" class="chips" aria-live="polite"></div>
   <main>
-    <div id="boardWrap"><canvas id="board" tabindex="0" role="img" aria-label="Architecture board"></canvas></div>
+    <div id="boardStage">
+      <div id="boardWrap"><canvas id="board" tabindex="0" role="img" aria-label="Architecture board"></canvas></div>
+      <div class="zoomctl" role="group" aria-label="Board zoom">
+        <button type="button" id="zoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+        <button type="button" id="zoomReset" title="Reset zoom to fit (100%)" aria-label="Reset zoom to 100%">100%</button>
+        <button type="button" id="zoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      </div>
+    </div>
     <aside>
       <div class="tabs" role="tablist" aria-label="Board views">
         <button type="button" role="tab" data-tab="overview" aria-selected="true" class="on">Overview</button>
@@ -241,7 +256,7 @@ const STATUS = {
 const STATE = {
   height: 'loc', color: 'conf', wires: 'focus', scope: 'code',
   layerFocus: null, search: '', tab: 'overview', sel: null, hover: null, hist: [],
-  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: '', mode: 'flat'
+  devFilter: 'all', devQuery: '', devLimit: 120, warnRule: '', mode: 'flat', zoom: 1
 };
 
 const BY_PATH = new Map();
@@ -268,7 +283,7 @@ let canvas = null, ctx = null, layout = null, iso = null, scopeIdx = [];
 let drawRaf = 0, resizeRaf = 0;
 const ISO_AX = 0.8660254, ISO_AY = 0.5, ISO_AZ = 1;
 const ISO_TW = 12, ISO_GAP = 6, ISO_CELL = ISO_TW + ISO_GAP;
-const ISO_TOP_BAND = 96;
+const ISO_TOP_BAND = 110;
 const maxCache = {};
 const PIXEL_CAP = 42e6;
 
@@ -711,9 +726,10 @@ function drawIsoLegend() {
   ctx.fillStyle = '#e7f0f6';
   ctx.fillText(fitText(`${D.name} · 2.5D presentation`, panelW - 24), panelX + 12, panelY + 15);
   const hs = [...$('height').options].find(o => o.value === STATE.height)?.text || STATE.height;
+  const scopeLoc = scopeIdx.reduce((n, i) => n + (FILES[i].loc || 0), 0);
   ctx.font = '9.5px system-ui,-apple-system,"Segoe UI",sans-serif';
   ctx.fillStyle = '#93a9b9';
-  const sub = `${scopeIdx.length} files · ${fmt(TOT.loc)} LOC · ${fmt(TOT.errors)} errors · ${fmt(TOT.warnings)} warnings · ${fmt(TOT.exceptions)} exceptions · height ${hs} · depth layer ⊃ module ⊃ file`;
+  const sub = `${scopeIdx.length} files · ${fmt(scopeLoc)} LOC · ${fmt(TOT.errors)} errors · ${fmt(TOT.warnings)} warnings · ${fmt(TOT.exceptions)} exceptions · height ${hs} · depth layer ⊃ module ⊃ file`;
   ctx.fillText(fitText(sub, panelW - 24), panelX + 12, panelY + 31);
   ctx.font = '9px system-ui,-apple-system,"Segoe UI",sans-serif';
   for (const p of placed) {
@@ -737,13 +753,13 @@ function drawIsoLegend() {
 
 function drawIso() {
   if (!iso || !ctx) return;
-  const W = iso.w, H = iso.h;
-  let pxScale = Math.min(2, window.devicePixelRatio || 1);
-  if (W * H * pxScale * pxScale > PIXEL_CAP) pxScale = Math.max(0.6, Math.sqrt(PIXEL_CAP / (W * H)));
+  const W = iso.w, H = iso.h, zoom = zoomOf();
+  let pxScale = Math.min(2, window.devicePixelRatio || 1) * zoom;
+  if (W * H * pxScale * pxScale > PIXEL_CAP) pxScale = Math.max(0.5, Math.sqrt(PIXEL_CAP / (W * H)));
   const pw = Math.max(1, Math.round(W * pxScale)), ph = Math.max(1, Math.round(H * pxScale));
   if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
+  canvas.style.width = (W * zoom) + 'px';
+  canvas.style.height = (H * zoom) + 'px';
   ctx.setTransform(pxScale, 0, 0, pxScale, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#0f171d';
@@ -915,13 +931,13 @@ function draw() {
 
 function drawFlat() {
   if (!layout || !ctx) return;
-  const W = layout.w, H = layout.h;
-  let scale = Math.min(2, window.devicePixelRatio || 1);
-  if (W * H * scale * scale > PIXEL_CAP) scale = Math.max(0.6, Math.sqrt(PIXEL_CAP / (W * H)));
+  const W = layout.w, H = layout.h, zoom = zoomOf();
+  let scale = Math.min(2, window.devicePixelRatio || 1) * zoom;
+  if (W * H * scale * scale > PIXEL_CAP) scale = Math.max(0.5, Math.sqrt(PIXEL_CAP / (W * H)));
   const pw = Math.max(1, Math.round(W * scale)), ph = Math.max(1, Math.round(H * scale));
   if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
+  canvas.style.width = (W * zoom) + 'px';
+  canvas.style.height = (H * zoom) + 'px';
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#0f171d';
@@ -1095,18 +1111,23 @@ function updateCanvasAria() {
   canvas.setAttribute('aria-label', `Architecture board: ${scopeIdx.length} files in ${layout ? layout.dists.length : 0} districts; ${TOT.errors} errors, ${TOT.exceptions} exceptions, ${TOT.warnings} warnings. Use the search box or tabs to inspect files.`);
 }
 
+function canvasPoint(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const zoom = zoomOf();
+  return [(ev.clientX - rect.left) / zoom, (ev.clientY - rect.top) / zoom];
+}
+
 function hitTest(ev) {
   if (STATE.mode === 'iso') {
-    const rect = canvas.getBoundingClientRect();
-    return isoPick(ev.clientX - rect.left, ev.clientY - rect.top);
+    const [x, y] = canvasPoint(ev);
+    return isoPick(x, y);
   }
   return hitTestFlat(ev);
 }
 
 function hitTestFlat(ev) {
   if (!layout) return null;
-  const rect = canvas.getBoundingClientRect();
-  const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+  const [x, y] = canvasPoint(ev);
   for (const d of layout.dists) {
     if (x < d.x || x > d.x + d.w || y < d.y || y > d.y + d.h) continue;
     if (y < d.gridY - 2) return {kind: 'district', d};
@@ -1594,11 +1615,53 @@ function copyPath(p, btn) {
     navigator.clipboard.writeText(p).then(done).catch(fallback);
   } else fallback();
 }
+const ZOOM_LEVELS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+function zoomOf() { return clamp(Number(STATE.zoom) || 1, ZOOM_LEVELS[0], ZOOM_LEVELS[ZOOM_LEVELS.length - 1]); }
+function updateZoomUi() {
+  const z = zoomOf();
+  $('zoomReset').textContent = Math.round(z * 100) + '%';
+  $('zoomReset').setAttribute('aria-label', `Current zoom ${Math.round(z * 100)}%; reset to 100%`);
+  $('zoomOut').disabled = z <= ZOOM_LEVELS[0] + 0.001;
+  $('zoomIn').disabled = z >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] - 0.001;
+}
+function applyZoom(next, opts = {}) {
+  const wrap = $('boardWrap');
+  const target = clamp(next, ZOOM_LEVELS[0], ZOOM_LEVELS[ZOOM_LEVELS.length - 1]);
+  const old = zoomOf();
+  if (Math.abs(target - old) < 0.001 && !opts.resetScroll) return;
+  const oldW = canvas.clientWidth || 1, oldH = canvas.clientHeight || 1;
+  const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / oldW;
+  const cy = (wrap.scrollTop + wrap.clientHeight / 2) / oldH;
+  STATE.zoom = target;
+  updateZoomUi();
+  if (drawRaf) { cancelAnimationFrame(drawRaf); drawRaf = 0; }
+  draw();
+  if (opts.resetScroll) { wrap.scrollLeft = 0; wrap.scrollTop = 0; }
+  else {
+    wrap.scrollLeft = Math.max(0, cx * canvas.clientWidth - wrap.clientWidth / 2);
+    wrap.scrollTop = Math.max(0, cy * canvas.clientHeight - wrap.clientHeight / 2);
+  }
+}
+function stepZoom(direction) {
+  const z = zoomOf();
+  let idx = 0;
+  for (let i = 1; i < ZOOM_LEVELS.length; i++) if (Math.abs(ZOOM_LEVELS[i] - z) < Math.abs(ZOOM_LEVELS[idx] - z)) idx = i;
+  applyZoom(ZOOM_LEVELS[clamp(idx + direction, 0, ZOOM_LEVELS.length - 1)]);
+}
+
 function exportPNG() {
   if (!canvas || STATE.mode !== 'iso') return;
   const safe = String(D.name || 'board').replace(/[^a-z0-9._-]+/gi, '-');
   if (!canvas.toBlob) return;
+  const wrap = $('boardWrap'), sx = wrap.scrollLeft, sy = wrap.scrollTop, oldZoom = zoomOf();
+  if (oldZoom !== 1) { STATE.zoom = 1; draw(); }
   canvas.toBlob(blob => {
+    if (oldZoom !== 1) {
+      STATE.zoom = oldZoom;
+      updateZoomUi();
+      draw();
+      wrap.scrollLeft = sx; wrap.scrollTop = sy;
+    }
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1635,6 +1698,14 @@ function requestResize() {
   });
 }
 
+function readStoredMode() {
+  try { return localStorage.getItem('ripwire-board:mode') === 'iso' ? 'iso' : 'flat'; }
+  catch (_) { return 'flat'; }
+}
+function storeMode(mode) {
+  try { localStorage.setItem('ripwire-board:mode', mode); } catch (_) {}
+}
+
 function init() {
   canvas = $('board');
   ctx = canvas.getContext('2d');
@@ -1642,6 +1713,12 @@ function init() {
   $('wires').value = STATE.wires;
   $('height').value = STATE.height;
   $('color').value = STATE.color;
+  STATE.mode = readStoredMode();
+  document.querySelectorAll('.seg button[data-mode]').forEach(x => {
+    const on = x.dataset.mode === STATE.mode;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 
   document.querySelectorAll('.seg button[data-scope]').forEach(b => b.addEventListener('click', () => {
     if (STATE.scope === b.dataset.scope) return;
@@ -1657,7 +1734,12 @@ function init() {
   document.querySelectorAll('.seg button[data-mode]').forEach(b => b.addEventListener('click', () => {
     if (STATE.mode === b.dataset.mode) return;
     STATE.mode = b.dataset.mode === 'iso' ? 'iso' : 'flat';
-    document.querySelectorAll('.seg button[data-mode]').forEach(x => x.classList.toggle('on', x.dataset.mode === STATE.mode));
+    storeMode(STATE.mode);
+    document.querySelectorAll('.seg button[data-mode]').forEach(x => {
+      const on = x.dataset.mode === STATE.mode;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     $('exportPng').hidden = STATE.mode !== 'iso';
     hideTip();
     refreshScope();
@@ -1668,6 +1750,10 @@ function init() {
   $('exportPng').hidden = STATE.mode !== 'iso';
   $('exportPng').addEventListener('click', exportPNG);
   $('export').addEventListener('click', exportJSON);
+  $('zoomOut').addEventListener('click', () => stepZoom(-1));
+  $('zoomIn').addEventListener('click', () => stepZoom(1));
+  $('zoomReset').addEventListener('click', () => applyZoom(1, {resetScroll: true}));
+  updateZoomUi();
 
   $('search').addEventListener('input', e => {
     STATE.search = e.target.value;
@@ -1741,6 +1827,11 @@ function init() {
       e.target.click();
     }
     const typing = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); stepZoom(1); return; }
+      if (e.key === '-' || e.key === '_') { e.preventDefault(); stepZoom(-1); return; }
+      if (e.key === '0') { e.preventDefault(); applyZoom(1, {resetScroll: true}); return; }
+    }
     if (e.key === '/' && !typing) {
       e.preventDefault();
       $('search').focus();

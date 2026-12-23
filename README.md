@@ -2,10 +2,13 @@
 
 Architecture conformance board and ripwire call-graph map for BB, built on **ripwire** evidence. This is an unofficial community companion plugin, not part of the ripwire project.
 
-![Ripwire Board screenshot — real board of this repository](docs/board.png)
+![Ripwire Board sidebar panel](docs/sidebar.png)
+![Flat 2D architecture board](docs/board.png)
+![2.5D isometric presentation board](docs/board-2.5d.png)
 
-The screenshot above is the live board generated from this repository itself:
-[open `docs/board.html`](docs/board.html) in a browser to inspect the interactive graph and tabs.
+Screenshots show the plugin on the public `bb-plugin-orchestrate` repository.
+The interactive board of this repository is also included:
+[open `docs/board.html`](docs/board.html).
 
 ## BB sidebar page: Board + Map
 
@@ -27,15 +30,18 @@ binary and writes one self-contained HTML file:
 - **Interactive board** — layer districts and file buildings, sized by LOC and
   coloured by conformance status; filter by file or wire. Default flat 2D
   working view with curved wires.
-- **2.5D presentation (optional)** — toggle **2.5D** for a deterministic
+- **2.5D presentation (optional)** — toggle **Flat 2D / 2.5D** for a deterministic
   axonometric view drawn on Canvas 2D (no WebGL, no library): layers are
   slabs, directories are nested module trays, files are tiles extruded by the
   selected Height metric (LOC by default) and coloured by status, off-map
   slabs are dashed, and wires become curved arcs. It includes an in-canvas
   legend and **Export PNG** poster download. Hit-testing uses inverse
   axonometric projection, so the same Inspect tab, selection, search, layer
-  focus and tables work in both modes. **2D remains the default**; **Export
-  JSON** works in either mode.
+  focus and tables work in both modes. **Flat 2D remains the default** for new
+  sessions; the toggle choice is remembered locally. **Export JSON** works in
+  either mode. Zoom controls (**− / 100% / +**, or keys `-`, `0`, `+`) apply to
+  both modes and keep hit-testing aligned; **Export PNG** always renders the
+  poster at 100% fit regardless of the current zoom.
 - **Deviations / Inspect / Modules** — forbidden edges, baselined exceptions,
   lint findings, per-file imports/importers/specifiers and the peeled
   `Method, definitions & limits` panel.
@@ -214,12 +220,15 @@ Board tab remains separate: it visualizes architecture conformance evidence
 ## This repository's own board
 
 `ripwire.rules` declares this repo's layers and allowed dependencies.
-`docs/board.png` is a headless-Chrome screenshot of `docs/board.html`, generated
-from this repository by the plugin itself:
+`docs/board.html` is generated from this repository by the plugin itself:
 
 ```sh
 bb ripwire board . --rules ripwire.rules --out docs/board.html
 ```
+
+The marketplace screenshots (`docs/sidebar.png`, `docs/board.png`,
+`docs/board-2.5d.png`) show the plugin on the public `bb-plugin-orchestrate`
+repository.
 
 ## Development
 
@@ -241,7 +250,7 @@ those two tests skip. Go e2e also requires `go` (it verifies `go list` +
 2. Bump `version` and `README`/`PLUGIN_OVERVIEW.md` if behavior changed.
 3. Publish the public repo/tag or npm package only after explicit approval of
    the exact account/repo/tag/package. Marketplace listing is derived from
-   `package.json` (`bbMarketplace` category, screenshot `docs/board.png`) and
+   `package.json` (`bbMarketplace` category, screenshots under `docs/`) and
    `PLUGIN_OVERVIEW.md`.
 
 ## License

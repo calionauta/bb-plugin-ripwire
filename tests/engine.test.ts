@@ -103,7 +103,10 @@ test("e2e TS fixture: graph edges, layers, baseline exceptions, HTML render", { 
     const html = renderBoard(m);
     assert.ok(html.includes('"hasRules":true'));
     assert.ok(html.includes('data-mode="iso"'));
+    assert.ok(html.includes('Flat 2D'));
+    assert.ok(html.includes('aria-pressed="true"'));
     assert.ok(html.includes('id="exportPng"'));
+    assert.ok(html.includes('id="zoomIn"') && html.includes('id="zoomOut"') && html.includes('id="zoomReset"'));
     assert.ok(!html.includes("__NAME__") && !html.includes("__DATA__"));
 
     writeBaseline(dir, rules);
